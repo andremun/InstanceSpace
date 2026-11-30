@@ -13,8 +13,8 @@ function [X, out] = SIFTED(X, Y, Ybin, featlabels, opts)
 %        feature per cluster.
 %
 %   Inputs
-%     X          - (ninst x nfeats) feature matrix
-%     Y          - (ninst x nalgos) performance matrix
+%     X          - (ninst x nfeats) feature matrix; must be finite
+%     Y         - (ninst x nalgos) performance matrix
 %     Ybin       - (ninst x nalgos) logical good-performance matrix
 %     featlabels - (1 x nfeats) cell array of feature name strings
 %     opts       - struct with fields (see ISAdefaults for defaults):
@@ -61,6 +61,14 @@ if size(X,2) ~= length(featlabels)
     error('ISA:SIFTED:labelMismatch', ...
         'featlabels length (%d) must match number of features in X (%d).', ...
         length(featlabels), size(X,2));
+end
+% Same contract as INIT and PILOT. k-means ignores a feature that has a
+% missing value, so incomplete input would silently drop that feature
+% from selection instead of failing (#69).
+if any(~isfinite(X(:)))
+    error('ISA:SIFTED:incompleteData', ...
+        'SIFTED requires finite features. Resolve missing values in features: %s.', ...
+        strjoin(cellstr(string(featlabels(any(~isfinite(X), 1)))), ', '));
 end
 if ~isfield(opts, 'pval'), opts.pval = 0.05; end
 if ~isfield(opts, 'dims'), opts.dims = 2;    end

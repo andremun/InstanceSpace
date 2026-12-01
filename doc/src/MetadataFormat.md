@@ -29,9 +29,9 @@ abalone_ori,0.332548382,0.210409617,0.035714286,0.164181841,0.167112964,0.895471
 
 ## Missing Values
 
-Leave a cell empty or write `NaN` for a missing value. You are responsible for complete metadata: features and algorithms are never removed because of missing values.
+Provide complete metadata: every instance must have a value for every feature and every algorithm. The toolkit never removes a feature or an algorithm to work around missing values.
 
-In training, an instance with a missing feature or performance value is removed, and a warning names it. If more than `opts.prelim.nanThreshold` of the instances (default 5%) have a missing value, `INIT` stops with `ISA:INIT:incompleteData` instead. The error gives the number of missing values in each column. Complete these values, or remove the affected columns or instances from the file.
+As a safeguard, `INIT` removes an instance that has a missing value (an empty cell or `NaN`) and names it in a warning. This applies while no more than `opts.prelim.nanThreshold` of the instances (default 5%) are affected. Beyond that, `INIT` stops with `ISA:INIT:incompleteData` and gives the number of missing values in each column. Complete these values, or remove the affected columns or instances from the file.
 
 In evaluation, the same rule applies to missing feature values. Missing performance values are permitted, and never count as observed failures in classifier scoring.
 

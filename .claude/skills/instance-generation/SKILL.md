@@ -301,7 +301,8 @@ and leaving the boundary alone (`InstanceSpace.m:952`). Its `feature_`
 columns have to be the same ones as the training metadata and in the
 same order: INIT checks the count against the fitted transform width and
 the order against `model.featsel.labels`, and errors on either
-(`core/INIT.m:138-166`). On a model old enough to lack that label list
+(`ISA:InstanceSpace:featureCountMismatch`,
+`ISA:InstanceSpace:featureOrderMismatch`). On a model old enough to lack that label list
 the order check is skipped, and columns are silently clipped and
 normalised with the wrong feature's parameters instead. Rebuilding
 instead — rerunning the pipeline with the new instances included —

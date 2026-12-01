@@ -363,15 +363,19 @@ opts.perf.AbsPerf = true;
 opts.perf.epsilon = 3599;      % illustrative: a 3600 s budget
 ```
 
-> An algorithm is good if its runtime is under 3599 s — that is, if it
+> An algorithm is good if its runtime is at most 3599 s — that is, if it
 > proves optimality inside the 3600 s budget.
 
 Phrase that sentence the way PRELIM phrases it in its own log ("An
 algorithm is good if its performance is less than X", "... within X% of
 the best"), so the reader can check the recommendation against what the
-pipeline prints when it runs. Give the encoded value and the domain
-meaning together where they differ, as above: the reader needs 3599 to
-check the log and 3600 to judge whether the threshold is the right one.
+pipeline prints when it runs. The log's "less than" and "higher than"
+are inclusive: `core/PRELIM.m` tests `<=` and `>=`, so a value of
+exactly X is good. After the log's phrase, say "at most X" or "at least
+X"; at `epsilon = 0`, "less than 0" alone would read as nothing being
+good. Give the encoded value and the domain meaning together where they
+differ, as above: the reader needs 3599 to check the log and 3600 to
+judge whether the threshold is the right one.
 
 **2. Evidence.** One table covering every candidate and the values either
 side of it, to three significant figures, with the candidates marked.

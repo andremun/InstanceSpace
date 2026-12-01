@@ -230,11 +230,60 @@ ppopts.norm = logical(a.Norm);
 rMat(isnan(rMat)) = 0;
 pMat(isnan(pMat)) = 1;
 
+% The existing set is read here, before the correlation check, because SIFTED
+% ranks every feature in the build together (see below).
+existProc = [];
+enames = {};
+if ~isempty(existing)
+    [eids, enames, existRaw] = readNumericCsv(existing);
+    enames = dropPrefix(enames, 'feature_');
+    existRaw = alignRows(ids, eids, existRaw, existing);
+    % INIT drops an existing column at or above the cut and stops the build on
+    % one with any other gap, so neither reaches SIFTED. Leave both out.
+    eDropped = mean(isnan(existRaw), 1) >= d.prelim.nanThreshold;
+    eStops = ~eDropped & any(~isfinite(existRaw), 1);
+    if any(eDropped)
+        say('  existing features INIT would drop (>= %.0f%% missing), left out: %s\n', ...
+            100 * d.prelim.nanThreshold, strjoin(enames(eDropped), ', '));
+    end
+    if any(eStops)
+        say(['  existing features with missing or infinite values, left out. As they stand\n' ...
+             '  the build would stop at INIT (ISA:INIT:incompleteData): %s\n'], strjoin(enames(eStops), ', '));
+    end
+    existRaw = existRaw(:, ~(eDropped | eStops));
+    enames = enames(~(eDropped | eStops));
+    if isempty(enames)
+        error('evaluate:noExisting', '%s: no existing feature is complete enough to compare against', existing);
+    end
+    existProc = runPrelim(existRaw, perfRaw, ppopts, 'processed');
+end
+
+% Which features survive is SIFTED's own decision, so ask it. It ranks every
+% feature in the build together -- the existing set first, then the candidates
+% that passed the degeneracy check -- and keeps any that clears the floor plus,
+% whatever its value, the one most correlated with each algorithm. With 3 or
+% fewer features in all it keeps every one without looking.
+nE = numel(enames);
+aliveIdx = find(alive);
+nTot = nE + numel(aliveIdx);
+siftedStops = false;
+sel = [];
+if ~isempty(aliveIdx)
+    try
+        sel = siftedSelect([existProc, feat(:, aliveIdx)], yProc, yBin, a.Rho, a.Pval);
+    catch err
+        if ~strcmp(err.identifier, 'ISA:SIFTED:tooFewFeatures'), rethrow(err); end
+        siftedStops = true;
+    end
+end
+keptExist = ismember(1:nE, sel);
+passes = false(1, m);
+passes(aliveIdx(sel(sel > nE) - nE)) = true;
+
 say('== reject 2: Pearson on processed values, |rho| >= %g at p <= %g ==\n', a.Rho, a.Pval);
 say('this is core/SIFTED.m:115 -- same target, same transform, same thresholds, no correction\n');
 say('%-28s %s %7s\n', 'feature', strjoin(cellfun(@(c) sprintf('%10s', clip(c, 9)), algos, 'UniformOutput', false), ' '), 'spread');
 hitMat = abs(rMat) >= a.Rho & pMat <= a.Pval;
-passes = alive & any(hitMat, 2)';
 for j = 1:m
     cells = cell(1, nAlgos);
     for k = 1:nAlgos
@@ -243,15 +292,35 @@ for j = 1:m
         cells{k} = sprintf('%+9.3f%s', rMat(j, k), star);
     end
     drop = '';
-    if ~passes(j), drop = '  drop'; end
+    if siftedStops
+        drop = '';
+    elseif ~passes(j)
+        drop = '  drop';
+    elseif ~any(hitMat(j, :)) && nTot <= 3
+        drop = '  kept';
+    elseif ~any(hitMat(j, :))
+        drop = '  top';
+    end
     say('%-28s %s %7.3f%s\n', lab(names{j}, 28), strjoin(cells, ' '), max(rMat(j, :)) - min(rMat(j, :)), drop);
+end
+if siftedStops
+    say(['  ''*'' marks an algorithm this feature clears the floor on; spread is the\n' ...
+         '  range across the portfolio.\n']);
+    error('evaluate:siftedStops', ['SIFTED would be left with a single feature, ' ...
+        'and the build stops there (ISA:SIFTED:tooFewFeatures)']);
 end
 say(['  %d/%d pass. ''*'' marks an algorithm this feature clears the floor on;\n' ...
      '  spread is the range across the portfolio, high meaning the feature separates\n' ...
      '  algorithms rather than only tracking difficulty.\n'], sum(passes), m);
-say(['  The floor is sufficient, not necessary: SIFTED also keeps whichever feature is\n' ...
-     '  most correlated with each algorithm whatever its value (core/SIFTED.m:121), so in a\n' ...
-     '  real run a candidate below the floor can still survive by being the best there is.\n']);
+if nTot <= 3
+    say(['  With 3 or fewer features in all, SIFTED skips its correlation filter and\n' ...
+         '  keeps every one; ''kept'' marks a candidate that clears the floor nowhere.\n']);
+else
+    say(['  The floor is sufficient, not necessary. A candidate marked ''top'' clears it\n' ...
+         '  nowhere, but is the feature most correlated with some algorithm across the\n' ...
+         '  whole set, existing features included, and SIFTED keeps that one whatever its\n' ...
+         '  value.\n']);
+end
 
 curved = zeros(0, 3);
 for j = 1:m
@@ -298,31 +367,8 @@ for j = 1:m
     end
 end
 
-existProc = [];
-enames = {};
 overlap = table();
 if ~isempty(existing)
-    [eids, enames, existRaw] = readNumericCsv(existing);
-    enames = dropPrefix(enames, 'feature_');
-    existRaw = alignRows(ids, eids, existRaw, existing);
-    % INIT drops an existing column at or above the cut and stops the build on
-    % one with any other gap, so neither reaches SIFTED. Leave both out.
-    eDropped = mean(isnan(existRaw), 1) >= d.prelim.nanThreshold;
-    eStops = ~eDropped & any(~isfinite(existRaw), 1);
-    if any(eDropped)
-        say('  existing features INIT would drop (>= %.0f%% missing), left out: %s\n', ...
-            100 * d.prelim.nanThreshold, strjoin(enames(eDropped), ', '));
-    end
-    if any(eStops)
-        say(['  existing features with missing or infinite values, left out. As they stand\n' ...
-             '  the build would stop at INIT (ISA:INIT:incompleteData): %s\n'], strjoin(enames(eStops), ', '));
-    end
-    existRaw = existRaw(:, ~(eDropped | eStops));
-    enames = enames(~(eDropped | eStops));
-    if isempty(enames)
-        error('evaluate:noExisting', '%s: no existing feature is complete enough to compare against', existing);
-    end
-    existProc = runPrelim(existRaw, perfRaw, ppopts, 'processed');
     near = cell(numel(survivors), 1);
     rNear = zeros(numel(survivors), 1);
     for s = 1:numel(survivors)
@@ -365,10 +411,7 @@ if ~isempty(existing)
     % SIFTED clusters only the features that pass its correlation filter, so an
     % existing feature that would fail it -- a constant after PRELIM's
     % bounding, say -- never reaches the clustering. Leave it out here too.
-    [rE, pE] = corr(existProc, yProc, 'rows', 'pairwise');
-    rE(isnan(rE)) = 0;
-    pE(isnan(pE)) = 1;
-    eKeep = any(abs(rE) >= a.Rho & pE <= a.Pval, 2)';
+    eKeep = keptExist;
     nLeftOut = sum(~eKeep);
     poolNames = [poolNames, enames(eKeep)];
     poolKind = [poolKind, repmat({'existing'}, 1, sum(eKeep))];
@@ -557,6 +600,20 @@ end
 
 function [txt, Xp, Yp, out] = evalcPrelim(X, Y, opts) %#ok<INUSD,STOUT> used inside evalc
 txt = evalc('[Xp, Yp, out] = PRELIM(X, Y, opts);');
+end
+
+function sel = siftedSelect(X, Y, Ybin, rho, pval)
+% siftedSelect  Columns of X the toolkit's SIFTED keeps on correlation.
+%   K = Inf makes SIFTED return straight after its correlation filter, before
+%   the clustering and the GA; parallel = false keeps it off any pool.
+sopts = struct('rho', rho, 'pval', pval, 'K', Inf, 'parallel', false);
+labels = arrayfun(@(i) sprintf('f%d', i), 1:size(X, 2), 'UniformOutput', false);
+[~, ~, out] = evalcSifted(X, Y, Ybin, labels, sopts);
+sel = out.selvars;
+end
+
+function [txt, Xs, out] = evalcSifted(X, Y, Ybin, labels, opts) %#ok<INUSD,STOUT> used inside evalc
+txt = evalc('[Xs, out] = SIFTED(X, Y, Ybin, labels, opts);');
 end
 
 function [r, p] = quadFit(x, y)

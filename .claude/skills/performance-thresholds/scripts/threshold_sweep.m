@@ -160,7 +160,9 @@ data.nDistinct = numel(uniqVals);
 % rung, which pins it to the max under minimising and to the min under
 % maximising; those are the only two arrangements a rung can resolve. A mass
 % on the *good* side cannot be cleared by any epsilon, so say that instead of
-% returning nothing.
+% returning nothing. Empty when there is no point mass, or when it sits away
+% from both extremes.
+data.safeRungInterval = [];
 if pmFrac >= POINT_MASS_FRAC && isfinite(pmVal)
     atMax = pmVal == data.globalMax;
     atMin = pmVal == data.globalMin;
@@ -170,8 +172,6 @@ if pmFrac >= POINT_MASS_FRAC && isfinite(pmVal)
         data.safeRungInterval = [pmVal, pmAbove];  % maximising: (sentinel, gap)
     elseif atMax || atMin
         data.safeRungInterval = 'goodSide';
-    else
-        data.safeRungInterval = [];
     end
 end
 

@@ -8,7 +8,8 @@ function varargout = evaluate(featuresCsv, performanceCsv, varargin)
 %
 %   CSV shape: the first column is the instance id; any further non-numeric
 %   column is ignored; every numeric column is a feature (or, in the
-%   performance file, an algorithm). Ids must match across files.
+%   performance file, an algorithm). Ids must match across files. A
+%   feature_ or algo_ prefix is dropped from the names, as INIT drops it.
 %
 %   The correlation check reproduces SIFTED's own filter, which is what
 %   decides whether a candidate survives selection. So the features and
@@ -16,8 +17,9 @@ function varargout = evaluate(featuresCsv, performanceCsv, varargin)
 %   same corr(..., 'rows', 'pairwise') call SIFTED makes, and the clusters
 %   come from kmeans with SIFTED's settings and seed. Every default is read
 %   from ISAdefaults. Against a built space, pass that space's
-%   model.opts.perf and model.opts.sifted values instead of trusting the
-%   defaults -- the run may have set them differently.
+%   model.opts.perf, model.opts.sifted, model.opts.auto.preproc,
+%   model.opts.bound.flag and model.opts.norm.flag values instead of
+%   trusting the defaults -- the run may have set them differently.
 %
 %   To audit a feature set rather than screen candidates against one, pass
 %   the set itself as the features file and leave Existing off. The
@@ -32,6 +34,9 @@ function varargout = evaluate(featuresCsv, performanceCsv, varargin)
 %     Rho         opts.sifted.rho: minimum |correlation| to keep
 %     Pval        opts.sifted.pval: significance level for that correlation
 %     K           opts.sifted.K: how many clusters SIFTED forms
+%     Preproc     opts.auto.preproc: run PRELIM's feature processing at all
+%     Bound       opts.bound.flag: clip features at median +/- 5*IQR
+%     Norm        opts.norm.flag: Box-Cox and z-score features and performance
 %     Print       print the report (default: true when no output is requested)
 %
 %   Runs in MATLAB and in GNU Octave with the statistics and datatypes
@@ -76,14 +81,23 @@ addParameter(p, 'Epsilon', d.perf.epsilon, @(x) isscalar(x) && isnumeric(x));
 addParameter(p, 'Rho', d.sifted.rho, @(x) isscalar(x) && isnumeric(x));
 addParameter(p, 'Pval', d.sifted.pval, @(x) isscalar(x) && isnumeric(x));
 addParameter(p, 'K', d.sifted.K, @(x) isscalar(x) && isnumeric(x) && x >= 1);
+addParameter(p, 'Preproc', d.auto.preproc, @isFlag);
+addParameter(p, 'Bound', d.bound.flag, @isFlag);
+addParameter(p, 'Norm', d.norm.flag, @isFlag);
 addParameter(p, 'Print', nargout == 0, @isFlag);
 parse(p, featuresCsv, performanceCsv, varargin{:});
 a = p.Results;
 existing = char(a.Existing);
 say = makePrinter(logical(a.Print));
+% PRELIM clips only when it pre-processes at all and bounding is on
+% (core/PRELIM.m, the opts.auto && opts.bound gate), so a zero IQR is fatal
+% only then.
+bounding = logical(a.Preproc) && logical(a.Bound);
 
 [ids, names, featRaw] = readNumericCsv(char(a.featuresCsv));
 [pids, algos, perfRaw] = readNumericCsv(char(a.performanceCsv));
+names = dropPrefix(names, 'feature_');
+algos = dropPrefix(algos, 'algo_');
 perfRaw = alignRows(ids, pids, perfRaw, char(a.performanceCsv));
 [n, m] = size(featRaw);
 nAlgos = numel(algos);
@@ -104,6 +118,8 @@ end
 say('n = %d instances, %d candidate features, %d algorithms\n', n, m, nAlgos);
 say('good rule: %s, epsilon %g, MaxPerf %s; the correlation target is the %s\n', ...
     kind, a.Epsilon, mat2str(popts.MaxPerf), target);
+say('preprocessing: auto %s, bound %s, norm %s\n', mat2str(logical(a.Preproc)), ...
+    mat2str(logical(a.Bound)), mat2str(logical(a.Norm)));
 rates = cell(1, nAlgos);
 for k = 1:nAlgos
     rates{k} = sprintf('%s %.0f%%', algos{k}, 100 * mean(yBin(:, k)));
@@ -161,7 +177,7 @@ for j = 1:m
     elseif missing >= d.prelim.nanThreshold
         alive(j) = false;
         note = sprintf('  FAIL missing >= %.0f%%, INIT would drop it', 100 * d.prelim.nanThreshold);
-    elseif spread(j) == 0
+    elseif spread(j) == 0 && bounding
         alive(j) = false;
         minority = sprintf('%9d', numel(obs) - top);
         note = '  FAIL zero IQR, PRELIM''s bounding collapses it to a constant';
@@ -174,19 +190,23 @@ for j = 1:m
 end
 say(['  %d/%d pass. A WARN passes through to the next check; all it costs is\n' ...
      '  sample size, since the correlation rests on the minority rows alone.\n'], sum(alive), m);
-say(['  A zero IQR is different and is fatal as the pipeline is configured: the middle 50%%\n' ...
-     '  of the column is a single value, so median +/- %g*IQR has zero width and PRELIM''s\n' ...
-     '  bounding step (core/PRELIM.m:225) clips every row to that value. SIFTED then sees a\n' ...
-     '  constant column, scores it 0 (core/SIFTED.m:117) and drops it. Any binary column\n' ...
-     '  whose minority is under a quarter of the rows lands here. To keep such a feature,\n' ...
-     '  set opts.bound.flag false, or redefine it so the middle 50%% is not one value.\n\n'], ...
-     d.prelim.iqrMultiplier);
+if bounding
+    say(['  A zero IQR is different and is fatal as the pipeline is configured: the middle 50%%\n' ...
+         '  of the column is a single value, so median +/- %g*IQR has zero width and PRELIM''s\n' ...
+         '  bounding step (core/PRELIM.m:225) clips every row to that value. SIFTED then sees a\n' ...
+         '  constant column, scores it 0 (core/SIFTED.m:117) and drops it. Any binary column\n' ...
+         '  whose minority is under a quarter of the rows lands here. To keep such a feature,\n' ...
+         '  set opts.bound.flag false, or redefine it so the middle 50%% is not one value.\n\n'], ...
+         d.prelim.iqrMultiplier);
+else
+    say('  Bounding is off, so a zero IQR is not fatal here: PRELIM leaves the column as it is.\n\n');
+end
 
 % ---- reject 2: SIFTED's correlation filter ------------------------------
 ppopts = popts;
-ppopts.auto = d.auto.preproc;
-ppopts.bound = d.bound.flag;
-ppopts.norm = d.norm.flag;
+ppopts.auto = logical(a.Preproc);
+ppopts.bound = logical(a.Bound);
+ppopts.norm = logical(a.Norm);
 [feat, yProc] = runPrelim(featRaw, perfRaw, ppopts, 'processed');
 [rMat, pMat] = corr(feat, yProc, 'rows', 'pairwise');
 rMat(isnan(rMat)) = 0;
@@ -265,6 +285,7 @@ enames = {};
 overlap = table();
 if ~isempty(existing)
     [eids, enames, existRaw] = readNumericCsv(existing);
+    enames = dropPrefix(enames, 'feature_');
     existRaw = alignRows(ids, eids, existRaw, existing);
     existProc = runPrelim(existRaw, perfRaw, ppopts, 'processed');
     near = cell(numel(survivors), 1);
@@ -464,6 +485,16 @@ if ~any(keep)
 end
 names = header(keep);
 X = [cols{keep}];
+end
+
+function names = dropPrefix(names, prefix)
+% dropPrefix  Drop the feature_ / algo_ column-naming prefix, ignoring case,
+%   as INIT does when it reads metadata.csv (core/INIT.m:259-260).
+for c = 1:numel(names)
+    if strncmpi(names{c}, prefix, numel(prefix)) && numel(names{c}) > numel(prefix)
+        names{c} = names{c}(numel(prefix) + 1:end);
+    end
+end
 end
 
 function Xb = alignRows(idsA, idsB, Xb, what)

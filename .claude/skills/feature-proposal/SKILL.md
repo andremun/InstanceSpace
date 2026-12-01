@@ -186,8 +186,8 @@ all.
    correlation at all. Any binary column whose minority is under a quarter of
    the rows lands here, which includes the one described above. The idea can
    still be a good one — what has to change is either `opts.bound.flag`,
-   which turns the bounding off, or the definition, so that the middle half of
-   the column is not one value.
+   which turns the bounding off (the script's `Bound` option), or the
+   definition, so that the middle half of the column is not one value.
 2. **Correlation with the performance values.** This is the check SIFTED
    itself applies, so it decides whether the feature survives selection at
    all — which means reproducing what SIFTED does rather than improving on
@@ -274,10 +274,13 @@ evaluate('proposed.csv', 'perf.csv', 'Existing', 'current.csv', ...
 ```
 
 Each file has the instance id in its first column and one feature (or, in
-the performance file, one algorithm) in each numeric column after it.
+the performance file, one algorithm) in each numeric column after it; a
+`feature_` or `algo_` prefix is dropped, as `INIT` drops it.
 Called without an output it prints the report; `r = evaluate(...)` returns
 the same results as a struct. Against a built space, pass the values in its
-`model.opts.perf` and `model.opts.sifted` rather than relying on the defaults.
+`model.opts.perf` and `model.opts.sifted`, and its `opts.auto.preproc`,
+`opts.bound.flag` and `opts.norm.flag` as `Preproc`, `Bound` and `Norm`,
+rather than relying on the defaults.
 
 ## Output
 

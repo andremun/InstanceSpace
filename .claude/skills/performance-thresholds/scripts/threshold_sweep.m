@@ -98,7 +98,7 @@ nInvalid = sum(Y(:) < 0 | isinf(Y(:)));
 % INIT removes every instance with a missing outcome, and stops instead
 % (ISA:INIT:incompleteData) if more than opts.prelim.nanThreshold of the
 % instances would go, counting those missing a feature value too
-% (core/INIT.m, removeIncompleteInstances). Count them on the file as read,
+% (core/INIT.m, `removeIncompleteInstances`). Count them on the file as read,
 % then go on with the instances the build keeps.
 missRow = any(isnan(Y), 2);
 nIncomplete = sum(missRow);

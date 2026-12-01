@@ -85,7 +85,7 @@ about the algorithms.
   clustering was poor, and a warning that the outer boundary fell back to
   a simpler calculation. Each changes how much weight a result deserves.
   The log also names any instances removed for missing values
-  (`ISA:INIT:incompleteInstances`). A model built since v0.9.2 keeps that
+  (`ISA:INIT:incompleteInstances`). A model built after v0.9.2 keeps that
   list too: the rows of `metadata.csv` missing from `model.init.rows`.
   Check whether they come mostly from one source; if they do, the space
   describes a different benchmark from the one the user gave it. A model

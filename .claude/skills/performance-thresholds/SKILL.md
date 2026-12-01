@@ -238,7 +238,7 @@ part you need whether or not you load it.
 
 **Read `r.data` first.** It is computed before any threshold and is
 identical for absolute or relative, which is what lets it rule out a mode
-before you commit to one. Three of its fields settle things on their own:
+before you commit to one. Four of its fields settle things on their own:
 
 - `ybestZeroFrac` above 0.05 **kills relative mode**; PRELIM raises
   `ISA:PRELIM:manyZeroBest` at the same cut.

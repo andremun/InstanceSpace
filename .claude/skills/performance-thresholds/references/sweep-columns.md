@@ -43,8 +43,8 @@ computed from the per-instance best. Read it first:
   only safe when this interval says it is;
 - `resolution`, `nDistinct` — the smallest gap between distinct values, a
   floor on how finely any threshold can meaningfully cut.
-Three of those settle things on their own — `ybestZeroFrac`,
-`nInvalid`/`nIncomplete`, and `safeRungInterval` — and are repeated as
+Four of those settle things on their own — `ybestZeroFrac`,
+`nInvalid`, `nIncomplete` and `safeRungInterval` — and are repeated as
 rules in `SKILL.md`, because they decide things and the skill has to
 carry them whether or not this file is loaded.
 

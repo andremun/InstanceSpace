@@ -424,10 +424,17 @@ Three cautions, all of which belong in the write-up:
 
 - The weights apply to features **after** outlier trimming and
   rescaling, so they describe the adjusted values, not raw units.
-- **The axis directions are not fixed by the method.** The fit is
-  seeded, so repeating it on the same data reproduces the same picture
-  — but changing the instance set can flip left for right, and so can a
-  different number of fitting attempts. Always confirm the direction
+- **The axis directions are not fixed by the method, and the picture is
+  not guaranteed to repeat.** The fit makes several attempts from seeded
+  starting points and keeps the best. A rerun on the same data usually
+  gives the same picture, but the seed does not guarantee it: when two
+  attempts finish almost level, tiny floating-point differences in the
+  linear algebra can make the other one win, and that is a different
+  projection, not a slightly moved one (InstanceSpace issue #63).
+  Changing the instance set, or the number of attempts, can flip left
+  for right as well. So interpret the model you were given rather than a
+  rebuild of it; when comparing two builds, check that a changed layout
+  is not just a different attempt winning; and confirm the direction
   against an actual feature plot before writing a directional claim —
   never read it from the sign of a weight alone.
 - The projection is a compromise fit. It cannot show every feature

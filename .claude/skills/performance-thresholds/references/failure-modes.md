@@ -35,8 +35,11 @@ nobody takes it for a domain choice.
 
 PRELIM substitutes `eps` for zero best-scores and warns above 5%
 (`ISA:PRELIM:manyZeroBest`), but the resulting ratios are meaningless.
-Check `ybestZeroFrac`, `hasNegative` and `crossesZero` in `r.data` before
-proposing relative mode. Classification error where the best classifier
+Check `ybestZeroFrac` in `r.data` before proposing relative mode.
+Negative values are a different matter: PRELIM rejects them in every mode
+(`ISA:PRELIM:invalidPerformance`), as `INIT` does infinite ones, so
+`nInvalid` above 0 means the metric has to be made finite and nonnegative
+before either mode will build. Classification error where the best classifier
 reaches exactly 0.0 is the common case.
 
 ## Censored metrics

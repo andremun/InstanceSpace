@@ -21,19 +21,26 @@ computed from the per-instance best. Read it first:
 - `ybestZeroFrac` — fraction of instances whose best score is exactly
   zero. **Above 0.05 this kills relative mode**; PRELIM raises
   `ISA:PRELIM:manyZeroBest` at the same cut;
-- `hasNegative`, `crossesZero` — either makes the relative ratio
-  meaningless;
+- `nInvalid` — the number of negative or infinite values. **Above 0 the
+  build stops in either mode**: `INIT` stops on an infinite value
+  (`ISA:INIT:incompleteData`), PRELIM on a negative one
+  (`ISA:PRELIM:invalidPerformance`);
+- `nIncomplete` — the number of instances with some outcomes missing but
+  not all. **Above 0 `INIT` stops the build** (`ISA:INIT:incompleteData`);
+  an instance with every outcome missing is dropped instead;
+- `hasNegative`, `crossesZero` — whether any value is negative, and whether
+  values sit on both sides of zero. Either already means `nInvalid` is
+  above 0;
 - `pointMassValue` / `pointMassFrac` — censoring and timeout detection;
 - `pointMassNeighbourBelow` / `pointMassNeighbourAbove` and
   `safeRungInterval` — the nearest genuine values either side of that mass,
   and the range an absolute candidate may occupy without swallowing them.
   **Read this before proposing any value near a sentinel**; `cutoff - 1` is
-  only
-  safe when this interval says it is;
+  only safe when this interval says it is;
 - `resolution`, `nDistinct` — the smallest gap between distinct values, a
   floor on how finely any threshold can meaningfully cut.
 Three of those settle things on their own — `ybestZeroFrac`,
-`hasNegative`/`crossesZero`, and `safeRungInterval` — and are repeated as
+`nInvalid`/`nIncomplete`, and `safeRungInterval` — and are repeated as
 rules in `SKILL.md`, because they decide things and the skill has to
 carry them whether or not this file is loaded.
 

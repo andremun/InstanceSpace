@@ -92,6 +92,13 @@ absPerf = logical(o.AbsPerf);
 [ninst, nalgos] = size(Y);
 finite = Y(isfinite(Y));
 ybest = bestPerInstance(Y, maxPerf);
+% Values the build rejects outright, whatever the mode or epsilon. INIT stops
+% on an infinite value, and on a missing outcome for an instance that has
+% others observed (ISA:INIT:incompleteData); an instance with none observed is
+% dropped instead. PRELIM then refuses any negative value
+% (ISA:PRELIM:invalidPerformance).
+nInvalid = sum(Y(:) < 0 | isinf(Y(:)));
+nIncomplete = sum(any(isnan(Y), 2) & ~all(isnan(Y), 2));
 
 uniqVals = unique(finite);
 if numel(uniqVals) > 1
@@ -135,6 +142,8 @@ data.algoLabels = algoLabels;
 data.globalMin = extremum(finite, @min);
 data.globalMax = extremum(finite, @max);
 data.nanFrac = mean(isnan(Y(:)));
+data.nInvalid = nInvalid;
+data.nIncomplete = nIncomplete;
 data.ybestZeroFrac = mean(ybest == 0);
 data.tieFrac = tieFrac;
 data.hasNegative = any(finite < 0);
@@ -176,9 +185,19 @@ if ~absPerf && data.ybestZeroFrac > ZERO_BEST_FRAC
         'best-algorithm score of exactly zero. Relative mode is degenerate ' ...
         'on this data -- use AbsPerf = true.'], 100 * data.ybestZeroFrac);
 end
-if ~absPerf && data.crossesZero
-    warning('threshold_sweep:crossesZero', ['Performance values cross zero, ' ...
-        'so the relative ratio has no consistent meaning. Use AbsPerf = true.']);
+if nInvalid > 0
+    warning('threshold_sweep:invalidPerformance', ['%d performance value(s) are ' ...
+        'negative or infinite, so the build will stop in every mode, and AbsPerf ' ...
+        'does not help: INIT stops on an infinite value (ISA:INIT:incompleteData), ' ...
+        'PRELIM on a negative one (ISA:PRELIM:invalidPerformance). Make the metric ' ...
+        'finite and nonnegative first; the labels below take those values as they ' ...
+        'stand.'], nInvalid);
+end
+if nIncomplete > 0
+    warning('threshold_sweep:incompleteOutcomes', ['%d instance(s) have some ' ...
+        'outcomes missing but not all. INIT stops a training build on them ' ...
+        '(ISA:INIT:incompleteData); an instance with every outcome missing is ' ...
+        'dropped instead. Fill the gaps or drop those instances.'], nIncomplete);
 end
 
 amin = nan(nalgos, 1);

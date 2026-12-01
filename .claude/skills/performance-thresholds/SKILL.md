@@ -243,7 +243,11 @@ before you commit to one. Three of its fields settle things on their own:
 
 - `ybestZeroFrac` above 0.05 **kills relative mode**; PRELIM raises
   `ISA:PRELIM:manyZeroBest` at the same cut.
-- `hasNegative` or `crossesZero` makes the relative ratio meaningless.
+- `nInvalid` above 0 **stops the build in either mode**: `INIT` stops on
+  an infinite value (`ISA:INIT:incompleteData`) and PRELIM on a negative
+  one (`ISA:PRELIM:invalidPerformance`), so make the metric finite and
+  nonnegative before choosing anything. So does `nIncomplete` above 0:
+  `INIT` refuses instances with some outcomes missing.
 - `safeRungInterval` and `pointMassNeighbourBelow` give the range an
   absolute value may occupy near a sentinel without swallowing real data.
   Read them before proposing anything near one; `cutoff - 1` is only safe

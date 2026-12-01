@@ -275,7 +275,7 @@ a model saved before an option existed, `model.opts` can show a value
 the run never used.
 
 **This table is a snapshot, checked against the toolkit on
-2026-11-23.** The source of truth is `utils/ISAdefaults.m`, one line
+2026-12-01.** The source of truth is `utils/ISAdefaults.m`, one line
 per option. If a conclusion depends on a default, check the value
 there. The file can be older or newer than the version the user ran,
 so if you still cannot see what their run used, ask them.
@@ -286,7 +286,7 @@ so if you still cannot see what their run used, ask them.
 | `perf.AbsPerf` | false (relative) |
 | `perf.epsilon` | 0.05 |
 | `perf.betaThreshold` | 0.55 |
-| `prelim.nanThreshold` | 0.20 |
+| `prelim.nanThreshold` | 0.05: the largest share of instances INIT may remove for missing values. A model built with v0.9.2 or earlier shows 0.20, where it meant something else: the missing share at which a feature was dropped |
 | `prelim.iqrMultiplier` | 5 |
 | `sifted.rho` | 0.10 |
 | `sifted.pval` | 0.05 |

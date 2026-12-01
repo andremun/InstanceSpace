@@ -21,6 +21,14 @@ function varargout = evaluate(featuresCsv, performanceCsv, varargin)
 %   model.opts.bound.flag and model.opts.norm.flag values instead of
 %   trusting the defaults -- the run may have set them differently.
 %
+%   Missing and infinite values are handled as INIT handles them: an
+%   infinite value stops the build, and so does a column missing on more than
+%   opts.prelim.nanThreshold of the instances. Otherwise every instance with a
+%   gap in a feature or an outcome is removed, unless more than that fraction
+%   would go, and every check runs on the instances the build keeps. A
+%   'source' column, in any of the files, is read as INIT reads it, to say
+%   which groups the removed instances come from.
+%
 %   To audit a feature set rather than screen candidates against one, pass
 %   the set itself as the features file and leave Existing off. The
 %   degeneracy, correlation and clustering reports then describe that set.
@@ -94,13 +102,126 @@ say = makePrinter(logical(a.Print));
 % only then.
 bounding = logical(a.Preproc) && logical(a.Bound);
 
-[ids, names, featRaw] = readNumericCsv(char(a.featuresCsv));
-[pids, algos, perfRaw] = readNumericCsv(char(a.performanceCsv));
+[ids, names, featRaw, src] = readNumericCsv(char(a.featuresCsv));
+[pids, algos, perfRaw, psrc] = readNumericCsv(char(a.performanceCsv));
 names = dropPrefix(names, 'feature_');
 algos = dropPrefix(algos, 'algo_');
 perfRaw = alignRows(ids, pids, perfRaw, char(a.performanceCsv));
+if isempty(src) && ~isempty(psrc)
+    src = alignRows(ids, pids, psrc, char(a.performanceCsv));
+end
 [n, m] = size(featRaw);
 nAlgos = numel(algos);
+enames = {};
+existRaw = zeros(n, 0);
+if ~isempty(existing)
+    [eids, enames, existRaw, esrc] = readNumericCsv(existing);
+    enames = dropPrefix(enames, 'feature_');
+    existRaw = alignRows(ids, eids, existRaw, existing);
+    if isempty(src) && ~isempty(esrc)
+        src = alignRows(ids, eids, esrc, existing);
+    end
+end
+
+% ---- INIT: missing and infinite values ----------------------------------
+% INIT never drops a column. An infinite value stops it outright. Otherwise it
+% removes every instance with a missing feature value or a missing outcome,
+% and stops instead if more than opts.prelim.nanThreshold of the instances
+% would go (core/INIT.m, removeIncompleteInstances). Everything after this
+% section runs on the instances it keeps.
+thr = d.prelim.nanThreshold;
+if any(isinf(perfRaw(:)))
+    error('evaluate:nonFiniteOutcomes', ['%s: infinite values in %s, so the build stops ' ...
+        'at INIT (ISA:INIT:nonFiniteData)'], char(a.performanceCsv), ...
+        strjoin(algos(any(isinf(perfRaw), 1)), ', '));
+end
+cInf = any(isinf(featRaw), 1);
+cMiss = mean(isnan(featRaw), 1);
+cOver = ~cInf & cMiss > thr;
+eInf = any(isinf(existRaw), 1);
+eOver = ~eInf & mean(isnan(existRaw), 1) > thr;
+eOut = eInf | eOver;
+inSet = ~(cInf | cOver);
+badY = any(isnan(perfRaw), 2);
+badE = any(isnan(existRaw(:, ~eOut)), 2);
+badC = any(isnan(featRaw(:, inSet)), 2);
+bad = badY | badE | badC;
+overLimit = mean(bad) > thr;
+removedIds = ids(bad);
+if any(bad) || any(eOut) || any(~inSet)
+    say('== INIT: missing and infinite values ==\n');
+    if any(eInf)
+        say(['  existing features with infinite values, left out. As they stand the build\n' ...
+             '  stops at INIT (ISA:INIT:nonFiniteData): %s\n'], strjoin(enames(eInf), ', '));
+    end
+    if any(eOver)
+        say(['  existing features missing on more than %.0f%% of the instances, left out. As\n' ...
+             '  they stand the build stops at INIT (ISA:INIT:incompleteData): %s\n'], ...
+             100 * thr, strjoin(enames(eOver), ', '));
+    end
+    if any(~inSet)
+        say(['  candidates that stop the build on their own, failed below and not counted\n' ...
+             '  here: %s\n'], strjoin(names(~inSet), ', '));
+    end
+    if any(bad)
+        say(['  %d of %d instances (%.1f%%) have a gap. The limit is %.1f%%. With a gap in the\n' ...
+             '  outcomes: %d; in the existing features: %d; in the candidates: %d. One instance\n' ...
+             '  can count in more than one of these.\n'], sum(bad), n, 100 * mean(bad), ...
+             100 * thr, sum(badY), sum(badE), sum(badC));
+        adds = sum(isnan(featRaw) & ~(badY | badE), 1);
+        adds(~inSet) = 0;
+        if any(adds > 0)
+            [~, order] = sort(-adds);
+            order = order(adds(order) > 0);
+            say(['  instances with a gap in each candidate, not counting those the outcomes or the\n' ...
+                 '  existing set already account for. Two candidates can share an instance:\n']);
+            for j = order
+                say('    %-28s %d\n', lab(names{j}, 28), adds(j));
+            end
+        end
+        if overLimit
+            say(['  OVER THE LIMIT. As a set, these stop the build at INIT\n' ...
+                 '  (ISA:INIT:incompleteData), even where each candidate is under it on its own.\n' ...
+                 '  Complete the values, or drop the candidates that add the most. The checks\n' ...
+                 '  below run on the complete instances, as if the limit allowed it.\n']);
+        else
+            say(['  Under the limit, so the build removes them and names each one in a warning\n' ...
+                 '  (ISA:INIT:incompleteInstances). The checks below run without them.\n']);
+        end
+        which = 'removed';
+        if overLimit, which = 'with a gap'; end
+        if ~isempty(src)
+            [groups, ~, gi] = unique(src);
+            gone = accumarray(gi(:), double(bad(:)));
+            tot = accumarray(gi(:), 1);
+            say('  %s, by source:\n', which);
+            for g = find(gone > 0)'
+                say('    %-28s %d of %d\n', lab(groups{g}, 28), gone(g), tot(g));
+            end
+            say(['  Removals that come mostly from one source change the benchmark, not only\n' ...
+                 '  its size.\n']);
+        else
+            say('  %s, e.g.:\n', which);
+            say('    %s\n', removedIds{1:min(5, end)});
+            say(['  Add a source column to see whether they come mostly from one source,\n' ...
+                 '  which would change the benchmark, not only its size.\n']);
+        end
+    end
+    say('\n');
+end
+existRaw = existRaw(:, ~eOut);
+enames = enames(~eOut);
+if ~isempty(existing) && isempty(enames)
+    error('evaluate:noExisting', '%s: no existing feature is complete enough to compare against', existing);
+end
+featRaw = featRaw(~bad, :);
+perfRaw = perfRaw(~bad, :);
+existRaw = existRaw(~bad, :);
+ids = ids(~bad);
+n = numel(ids);
+if n == 0
+    error('evaluate:noInstances', 'every instance has a gap, so there is nothing left to evaluate');
+end
 
 % ---- the good/bad rule, and the target SIFTED would correlate against ----
 popts = struct('MaxPerf', logical(a.MaxPerf), 'AbsPerf', logical(a.AbsPerf), ...
@@ -153,7 +274,6 @@ end
 say('== reject 1: degeneracy ==\n');
 say('%-28s %8s %6s %8s %9s\n', 'feature', 'distinct', 'mode', 'missing', 'minority');
 alive = true(1, m);
-incomplete = false(1, m);
 [~, spread] = isacompat.columnQuartiles(featRaw);
 degen = cell(m, 1);
 for j = 1:m
@@ -169,22 +289,18 @@ for j = 1:m
         top = max(counts);
         mode = top / numel(obs);
     end
-    missing = mean(isnan(v));
+    missing = cMiss(j);
     note = '';
     minority = '        -';
-    if k <= 1
+    if cInf(j)
+        alive(j) = false;
+        note = '  FAIL infinite values, so the build stops (ISA:INIT:nonFiniteData)';
+    elseif cOver(j)
+        alive(j) = false;
+        note = sprintf('  FAIL missing on more than %.0f%%, so the build stops', 100 * thr);
+    elseif k <= 1
         alive(j) = false;
         note = '  FAIL constant';
-    elseif missing >= d.prelim.nanThreshold
-        alive(j) = false;
-        note = sprintf('  FAIL missing >= %.0f%%, INIT would drop it', 100 * d.prelim.nanThreshold);
-    elseif any(~isfinite(v))
-        % Below the cut INIT keeps the column, then refuses to build with it.
-        alive(j) = false;
-        incomplete(j) = true;
-        bad = find(~isfinite(v));
-        note = sprintf('  FAIL %d missing or infinite, so the build stops, e.g. %s', ...
-            numel(bad), strjoin(ids(bad(1:min(3, end)))', ', '));
     elseif spread(j) == 0 && bounding
         alive(j) = false;
         minority = sprintf('%9d', numel(obs) - top);
@@ -192,19 +308,14 @@ for j = 1:m
     elseif mode >= NEAR_CONSTANT
         minority = sprintf('%9d', numel(obs) - top);
         note = sprintf('  WARN near-constant, %d rows carry the signal', numel(obs) - top);
+    elseif missing > 0
+        note = '  WARN has gaps; the build removes those instances (see above)';
     end
     degen{j} = strtrim(note);
     say('%-28s %8d %6.2f %8.2f %s%s\n', lab(names{j}, 28), k, mode, missing, minority, note);
 end
 say(['  %d/%d pass. A WARN passes through to the next check; all it costs is\n' ...
      '  sample size, since the correlation rests on the minority rows alone.\n'], sum(alive), m);
-if any(incomplete)
-    say(['  A column missing on fewer rows than the %.0f%% cut is worse off than one above it.\n' ...
-         '  INIT keeps it, then refuses to build: training features must be complete, so it\n' ...
-         '  stops with ISA:INIT:incompleteData and names the instances. Infinite values stop it\n' ...
-         '  the same way. Fill those values in, or redefine the feature so every instance has one.\n'], ...
-         100 * d.prelim.nanThreshold);
-end
 if bounding
     say(['  A zero IQR is different and is fatal as the pipeline is configured: the middle 50%%\n' ...
          '  of the column is a single value, so median +/- %g*IQR has zero width and PRELIM''s\n' ...
@@ -218,8 +329,9 @@ else
 end
 
 % ---- reject 2: SIFTED's correlation filter ------------------------------
-% A column that failed above for an infinite value is still shown below; as a
-% gap, not as Inf, which PRELIM's Box-Cox fit cannot take.
+% A column that failed above, for an infinite value or for missing on too many
+% instances, is still shown below; with gaps where it has them and in place of
+% Inf, which PRELIM's Box-Cox fit cannot take.
 featRaw(isinf(featRaw)) = NaN;
 ppopts = popts;
 ppopts.auto = logical(a.Preproc);
@@ -230,31 +342,10 @@ ppopts.norm = logical(a.Norm);
 rMat(isnan(rMat)) = 0;
 pMat(isnan(pMat)) = 1;
 
-% The existing set is read here, before the correlation check, because SIFTED
-% ranks every feature in the build together (see below).
+% The existing set goes through PRELIM here, before the correlation check,
+% because SIFTED ranks every feature in the build together (see below).
 existProc = [];
-enames = {};
 if ~isempty(existing)
-    [eids, enames, existRaw] = readNumericCsv(existing);
-    enames = dropPrefix(enames, 'feature_');
-    existRaw = alignRows(ids, eids, existRaw, existing);
-    % INIT drops an existing column at or above the cut and stops the build on
-    % one with any other gap, so neither reaches SIFTED. Leave both out.
-    eDropped = mean(isnan(existRaw), 1) >= d.prelim.nanThreshold;
-    eStops = ~eDropped & any(~isfinite(existRaw), 1);
-    if any(eDropped)
-        say('  existing features INIT would drop (>= %.0f%% missing), left out: %s\n', ...
-            100 * d.prelim.nanThreshold, strjoin(enames(eDropped), ', '));
-    end
-    if any(eStops)
-        say(['  existing features with missing or infinite values, left out. As they stand\n' ...
-             '  the build would stop at INIT (ISA:INIT:incompleteData): %s\n'], strjoin(enames(eStops), ', '));
-    end
-    existRaw = existRaw(:, ~(eDropped | eStops));
-    enames = enames(~(eDropped | eStops));
-    if isempty(enames)
-        error('evaluate:noExisting', '%s: no existing feature is complete enough to compare against', existing);
-    end
     existProc = runPrelim(existRaw, perfRaw, ppopts, 'processed');
 end
 
@@ -507,6 +598,8 @@ if nargout > 0
     r.features = names;
     r.algorithms = algos;
     r.neverGood = never;
+    r.removed = removedIds;
+    r.overLimit = overLimit;
     r.degeneracy = table(names(:), alive(:), degen, 'VariableNames', {'feature', 'alive', 'note'});
     r.rho = rMat;
     r.pval = pMat;
@@ -550,13 +643,21 @@ function s = clip(name, w)
 s = name(1:min(end, w));
 end
 
-function [ids, names, X] = readNumericCsv(path)
-% readNumericCsv  Id column, then every numeric column as a matrix.
+function [ids, names, X, src] = readNumericCsv(path)
+% readNumericCsv  Id column, then every numeric column as a matrix. A column
+%   named source, in any case, is returned as text and is not a feature, as
+%   INIT reads it.
 [header, cols, cells] = readCsv(path);
 ids = cells(:, 1);
+isSrc = strcmpi(strtrim(header), 'source');
+isSrc(1) = false;
+src = {};
+if any(isSrc)
+    src = strtrim(cells(:, find(isSrc, 1)));
+end
 keep = false(1, numel(header));
 for c = 2:numel(header)
-    keep(c) = isnumeric(cols{c});
+    keep(c) = isnumeric(cols{c}) && ~isSrc(c);
 end
 if ~any(keep)
     error('evaluate:noColumns', '%s: no numeric columns after the id column', path);
@@ -648,8 +749,9 @@ end
 function grp = siftedClusters(M, K, s)
 % siftedClusters  Group columns of M the way SIFTED does (core/SIFTED.m:176).
 %   kmeans on correlation distance, over features as points, with SIFTED's
-%   MaxIter, Replicates and seed. Every column is complete by now: one with a
-%   missing value failed the degeneracy check, as it would stop the build.
+%   MaxIter, Replicates and seed. Every column is complete by now: the
+%   instances with a gap were removed, as INIT removes them, and a column with
+%   too many gaps or an infinite value failed the degeneracy check.
 M = M';
 prev = rng;
 restore = onCleanup(@() rng(prev));

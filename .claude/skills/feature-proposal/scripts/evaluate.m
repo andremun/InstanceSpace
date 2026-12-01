@@ -98,7 +98,7 @@ a = p.Results;
 existing = char(a.Existing);
 say = makePrinter(logical(a.Print));
 % PRELIM clips only when it pre-processes at all and bounding is on
-% (core/PRELIM.m, the opts.auto && opts.bound gate), so a zero IQR is fatal
+% (core/PRELIM.m, `opts.auto && opts.bound`), so a zero IQR is fatal
 % only then.
 bounding = logical(a.Preproc) && logical(a.Bound);
 
@@ -127,7 +127,7 @@ end
 % INIT never drops a column. An infinite value stops it outright. Otherwise it
 % removes every instance with a missing feature value or a missing outcome,
 % and stops instead if more than opts.prelim.nanThreshold of the instances
-% would go (core/INIT.m, removeIncompleteInstances). Everything after this
+% would go (core/INIT.m, `removeIncompleteInstances`). Everything after this
 % section runs on the instances it keeps.
 thr = d.prelim.nanThreshold;
 if any(isinf(perfRaw(:)))
@@ -255,8 +255,8 @@ end
 say('  instances no algorithm is good on: %.0f%%%s\n\n', 100 * dead, note);
 
 % The build removes an algorithm that is good on no instance before PRELIM
-% normalises anything (InstanceSpace.m:636-645), so it is not in the matrix
-% SIFTED correlates against. Leave it out here too.
+% normalises anything, so it is not in the matrix SIFTED correlates against.
+% Leave it out here too (InstanceSpace.m, `runPrelim`, "There are algorithms with no 'good' instances").
 never = sum(yBin, 1) == 0;
 if all(never)
     error('evaluate:noPortfolio', ['no algorithm is good on any instance under ' ...
@@ -320,10 +320,11 @@ say(['  %d/%d pass. A WARN passes through to the next check; all it costs is\n' 
 if bounding
     say(['  A zero IQR is different and is fatal as the pipeline is configured: the middle 50%%\n' ...
          '  of the column is a single value, so median +/- %g*IQR has zero width and PRELIM''s\n' ...
-         '  bounding step (core/PRELIM.m:225) clips every row to that value. SIFTED then sees a\n' ...
-         '  constant column, scores it 0 (core/SIFTED.m:117) and drops it. Any binary column\n' ...
-         '  whose minority is under a quarter of the rows lands here. To keep such a feature,\n' ...
-         '  set opts.bound.flag false, or redefine it so the middle 50%% is not one value.\n\n'], ...
+         '  bounding step (core/PRELIM.m, `out.hibound`) clips every row to that value.\n' ...
+         '  SIFTED then sees a constant column, scores it 0 in its correlation filter\n' ...
+         '  (core/SIFTED.m, `out.p > opts.pval`) and drops it. Any binary column whose\n' ...
+         '  minority is under a quarter of the rows lands here. To keep such a feature, set\n' ...
+         '  opts.bound.flag false, or redefine it so the middle 50%% is not one value.\n\n'], ...
          d.prelim.iqrMultiplier);
 else
     say('  Bounding is off, so a zero IQR is not fatal here: PRELIM leaves the column as it is.\n\n');
@@ -373,7 +374,8 @@ passes = false(1, m);
 passes(aliveIdx(sel(sel > nE) - nE)) = true;
 
 say('== reject 2: Pearson on processed values, |rho| >= %g at p <= %g ==\n', a.Rho, a.Pval);
-say('this is core/SIFTED.m:115 -- same target, same transform, same thresholds, no correction\n');
+say(['this is SIFTED''s correlation filter (core/SIFTED.m, `[out.rho, out.p] = corr`)\n' ...
+     '-- same target, same transform, same thresholds, no correction\n']);
 say('%-28s %s %7s\n', 'feature', strjoin(cellfun(@(c) sprintf('%10s', clip(c, 9)), algos, 'UniformOutput', false), ' '), 'spread');
 hitMat = abs(rMat) >= a.Rho & pMat <= a.Pval;
 for j = 1:m
@@ -519,13 +521,14 @@ if npool <= max(a.K, 3)
     plural = 's';
     if npool == 1, plural = ''; end
     say(['  %d column%s is not more than K = %d, so SIFTED skips the clustering\n' ...
-         '  and keeps all of them (core/SIFTED.m:140).\n\n'], npool, plural, a.K);
+         '  and keeps all of them (core/SIFTED.m, "Fewer features than clusters").\n\n'], npool, plural, a.K);
 else
     grp = siftedClusters(poolMat, a.K, d.sifted);
     say(['  k-means on correlation distance into opts.sifted.K clusters, with SIFTED''s\n' ...
-         '  own settings and seed (core/SIFTED.m:176). It then keeps exactly one column from\n' ...
-         '  each (core/SIFTED.m:200-204), so columns sharing a cluster are competing and\n' ...
-         '  all but one of them will be dropped whatever you add to the set.\n']);
+         '  own settings and seed (core/SIFTED.m, `kmeans(Xaux''`). It then keeps exactly\n' ...
+         '  one column from each (core/SIFTED.m, `out.selvars(decoder)`), so columns\n' ...
+         '  sharing a cluster are competing and all but one of them will be dropped\n' ...
+         '  whatever you add to the set.\n']);
     for g = 1:a.K
         members = find(grp == g);
         if isempty(members), continue; end
@@ -669,7 +672,7 @@ end
 
 function names = dropPrefix(names, prefix)
 % dropPrefix  Drop the feature_ / algo_ column-naming prefix, ignoring case,
-%   as INIT does when it reads metadata.csv (core/INIT.m:259-260).
+%   as INIT does when it reads metadata.csv (core/INIT.m, `strrep(data.featlabels, 'feature_', '')`).
 for c = 1:numel(names)
     if strncmpi(names{c}, prefix, numel(prefix)) && numel(names{c}) > numel(prefix)
         names{c} = names{c}(numel(prefix) + 1:end);
@@ -748,7 +751,7 @@ p = betainc(dfres / (dfres + 2 * f), dfres / 2, 1);  % upper tail of F(2, dfres)
 end
 
 function grp = siftedClusters(M, K, s)
-% siftedClusters  Group columns of M the way SIFTED does (core/SIFTED.m:176).
+% siftedClusters  Group columns of M the way SIFTED does (core/SIFTED.m, `kmeans(Xaux'`).
 %   kmeans on correlation distance, over features as points, with SIFTED's
 %   MaxIter, Replicates and seed. Every column is complete by now: the
 %   instances with a gap were removed, as INIT removes them, and a column with

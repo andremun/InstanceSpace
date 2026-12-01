@@ -65,7 +65,7 @@ second finds interior holes the first hides. Check first which boundary
 you have, as Step 1 of `instance-space-interpretation` describes: above
 `opts.cloister.maxFeatures`, 20 by default, both are the hull of the
 instances themselves and every coverage number becomes circular
-(`core/CLOISTER.m:80-88`).
+(`core/CLOISTER.m`, warning `ISA:CLOISTER:tooManyFeatures`).
 
 **Rank what you would fill.** Highest value is a gap beside a region
 where one algorithm wins alone, since filling it tests the report's
@@ -137,7 +137,7 @@ you recommend anything.
 The evidence sits in `model.sifted.rho` and `model.sifted.p`, the
 feature-by-algorithm correlation and p-value matrices, one row per
 feature. Both are computed over every original feature, before anything
-was dropped (`core/SIFTED.m:115`), so you can read them for the features
+was dropped (`core/SIFTED.m`, `[out.rho, out.p] = corr`), so you can read them for the features
 that did not survive as well as the ones that did. The two names are
 close and mean different things: `opts.sifted.rho` is the threshold,
 `model.sifted.rho` the matrix.
@@ -158,7 +158,7 @@ close and mean different things: `opts.sifted.rho` is the threshold,
   then lost to another feature in its own cluster. The search keeps one
   feature per cluster and scores them on how well they predict the
   good/bad labels, by k-nearest-neighbour accuracy
-  (`core/SIFTED.m:147-203`), so the survivor predicts at
+  (`core/SIFTED.m`, `costfcn` and the GA), so the survivor predicts at
   least as well. That is redundancy, not irrelevance: the set is bigger
   than it needs to be rather than missing something. To tell this case
   from the one above, read the dropped feature's row of
@@ -167,7 +167,7 @@ close and mean different things: `opts.sifted.rho` is the threshold,
 `model.sifted.clust` holds the cluster membership, so you can name the
 survivor standing in for a dropped feature — but its rows are the
 features that passed the filter, and `selvars` was overwritten with the
-final survivors afterwards (`core/SIFTED.m:204`). Re-apply the filter
+final survivors afterwards (`core/SIFTED.m`, `out.selvars(decoder)`). Re-apply the filter
 rule to `model.sifted.rho` to recover that row order.
 
 Where a region's performance has no feature story at all, name the
@@ -185,15 +185,15 @@ giving each algorithm two footprints as a fraction of the whole space.
   footprint says it performs well but is never the best choice, which is
   redundancy rather than weakness. Both columns take their prefix from
   the measure, so in a three-dimensional space they are `Volume_`
-  instead (`core/TRACE.m:107`). Before you treat either as zero, check
+  instead (`core/TRACE.m`, `measureLabel = 'Volume'`). Before you treat either as zero, check
   how many instances the footprint rests on. The rule depends on the
   TRACE method. Under TRACE3, a footprint resting on no more than
   `opts.trace.minInstances` instances, 4 by default and counted over the
   unique instances the algorithm is both predicted good and actually
   good on, or covering less than `minAreaFrac` of the space, is thrown
-  out with a measure of 0 (`core/TRACE.m:265-281`). The legacy method
+  out with a measure of 0 (`core/TRACE.m`, `TRACEbuild3`). The legacy method
   has neither setting. It drops a footprint only when its instances sit
-  at fewer than three distinct points (`core/TRACE_legacy.m:115`).
+  at fewer than three distinct points (`core/TRACE_legacy.m`, `TRACEbuild`).
   Either way, a dropped footprint looks exactly like having no region.
   If the evidence is instead that the classifier predicts good almost
   nowhere, check `model.pythia.recall` first: a classifier that
@@ -203,7 +203,7 @@ giving each algorithm two footprints as a fraction of the whole space.
   new algorithm, and those instances are `model.data.numGoodAlgos == 0`.
   `model.trace.hard` is not a substitute: it is the footprint of
   instances where at most `opts.perf.betaThreshold` of the portfolio is
-  good, 55% by default (`core/PRELIM.m:145`). Only an absolute threshold
+  good, 55% by default (`core/PRELIM.m`, `out.beta`). Only an absolute threshold
   can show this at all — a relative one makes the best algorithm good on
   every instance by construction — so check which was used before
   concluding there is no gap.
@@ -212,7 +212,7 @@ giving each algorithm two footprints as a fraction of the whole space.
   footprints, not the best ones. Whether best
   footprints overlap depends on which TRACE ran: the legacy one removes
   the overlap between them, and TRACE3, the default, leaves it
-  (`core/TRACE.m:176-178`), so under TRACE3 that overlap can be an
+  (`core/TRACE.m`, `useContra`), so under TRACE3 that overlap can be an
   artefact of the method rather than a finding. Read
   `model.opts.trace.method` rather than assuming the default.
 
@@ -222,14 +222,14 @@ The good/bad threshold decides every region in the picture, so start by
 naming the one that was used: `model.opts.perf` holds `AbsPerf`,
 `MaxPerf` and `epsilon`. On a model saved before `MaxPerf` existed you
 may find only the legacy `MaxMin`, or neither
-(`InstanceSpace.m:968-975`).
+(`InstanceSpace.m`, `evaluateTestSet`, `MaxMin`).
 
 Then work out whether it is the live problem. A good-rate across
 `model.data.Ybin` (`algorithm_bin.csv`) near 0 or 1 means the labels
 carry almost nothing; a per-algorithm rate of exactly 1 means that
 algorithm contributed nothing to the picture. An algorithm good on no
 instance does not show up as a rate of 0, because the build removed it
-before anything else ran (`InstanceSpace.m:636-645`). Compare
+before anything else ran (`InstanceSpace.m`, `runPrelim`, "There are algorithms with no 'good' instances"). Compare
 `model.data.algolabels` with the metadata's `algo_` columns to find
 one. Either way the threshold
 is the first thing to change, not the instances. A censored runtime is
@@ -245,17 +245,17 @@ Some settings limit what the analysis can say at all.
 
 - **Feature selection may not have run.** With three or fewer features
   on input, SIFTED skips both of its stages and keeps everything
-  (`core/SIFTED.m:105-112`). After the correlation filter it skips the
+  (`core/SIFTED.m`, "Skipping feature selection"). After the correlation filter it skips the
   clustering and search stage whenever three or fewer features survive,
   and also whenever the survivors do not outnumber `opts.sifted.K`, 10
-  by default (`core/SIFTED.m:132-145`). The second is the one that
+  by default (`core/SIFTED.m`, "Skipping correlation clustering selection", "Fewer features than clusters"). The second is the one that
   usually bites, and it means the feature set is whatever the filter
   left.
 - **The feature clustering may have been poor.**
   `model.sifted.Ksuggested` names a better cluster count, and is written
   only when the silhouette for the K that ran was bad enough to warrant
   one, with `opts.sifted.diagnostics` on as it is by default
-  (`core/SIFTED.m:156`). Check the gate above before reading anything
+  (`core/SIFTED.m`, `if opts.diagnostics`). Check the gate above before reading anything
   into its absence: where that skipped the stage there was no clustering
   to judge.
 

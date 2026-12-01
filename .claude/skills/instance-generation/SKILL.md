@@ -184,14 +184,14 @@ linear, so the smallest of the feature vectors that project onto a
 target `z` is `x = Xmean + A' (A A')^-1 z`, in processed units. `Xmean`
 is `model.pilot.Xmean`, present only for the analytic projection and
 zeros otherwise — the forward projection is `Z = (X - Xmean)*A'`
-(`InstanceSpace.m:1036`), and dropping the shift puts the target in the
+(`InstanceSpace.m`, `evaluateTestSet`, `(out.data.X-Xmean)`), and dropping the shift puts the target in the
 wrong place on a model that has one. Verify the projection reproduces
 the stored coordinates before inverting anything; if it does not, the
 matrix and the feature table are in different feature orders. Then
 invert PRELIM one feature at a time, because nobody can build an
 instance from a z-score: un-z-score with `muX`/`sigmaX`, invert Box-Cox
 at `lambdaX` (`y = (x^L - 1)/L`, so `x = (L*y + 1)^(1/L)`, and `exp(y)`
-at `L = 0`), subtract 1 and add back `minX` (`core/PRELIM.m:241-248`).
+at `L = 0`), subtract 1 and add back `minX` (`core/PRELIM.m`, `isacompat.boxcoxFit`).
 The parameters are indexed over every feature PRELIM saw, so pick out
 the selected ones with `model.featsel.idx`.
 With `k` features and two axes a point leaves `k-2` directions free, so
@@ -224,7 +224,7 @@ Box-Cox at `lambdaX`, z-score with `muX`/`sigmaX` — never a transform
 refitted on the candidates, which would put `v` in different units from
 the model. The toolkit does this itself: PRELIM takes a fourth argument
 and switches to evaluation mode, applying a stored run's parameters
-instead of fitting new ones (`core/PRELIM.m:63,151`). Subset the
+instead of fitting new ones (`core/PRELIM.m`, `isEvalMode`). Subset the
 features with `model.featsel.idx` afterwards, which means the full
 feature set has to be computed even though only the selected ones are
 projected.
@@ -297,7 +297,7 @@ instances through the stored model keeps them comparable with the
 original coordinates, which is what §3's check needs; the toolkit's
 `explore` does this from a `metadata_test.csv` in a test directory,
 reusing the stored preprocessing, projection, selector and footprints
-and leaving the boundary alone (`InstanceSpace.m:952`). Its `feature_`
+and leaving the boundary alone (`InstanceSpace.m`, `evaluateTestSet`). Its `feature_`
 columns have to be the same ones as the training metadata and in the
 same order: INIT checks the count against the fitted transform width and
 the order against `model.featsel.labels`, and errors on either
@@ -313,7 +313,7 @@ analysis, and never put both in one figure.
 
 **Watch for the clipping warning.** Evaluation mode warns when more than
 5% of the new instances get clipped to the training feature bounds
-(`core/PRELIM.m:166-171`). Expect it when you have aimed at empty
+(`core/PRELIM.m`, warning `ISA:InstanceSpace:outOfDistribution`). Expect it when you have aimed at empty
 regions, and read it rather than dismissing it: clipping pulls those
 instances back inside the old distribution, so no search however good
 can reach a target that lies beyond those bounds once projected.

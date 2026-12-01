@@ -191,8 +191,8 @@ all.
    straight into it, so check the interquartile range as well. If the middle
    half of the column is a single value then the IQR is zero, median ± 5·IQR
    has zero width, and PRELIM's bounding step clips *every* row to that value
-   (`core/PRELIM.m:225`). SIFTED is then looking at a constant column, scores
-   it zero (`core/SIFTED.m:117`) and drops it, so the feature never reaches a
+   (`core/PRELIM.m`, `out.hibound`). SIFTED is then looking at a constant column, scores
+   it zero (`core/SIFTED.m`, `out.p > opts.pval`) and drops it, so the feature never reaches a
    correlation at all. Any binary column whose minority is under a quarter of
    the rows lands here, which includes the one described above. The idea can
    still be a good one — what has to change is either `opts.bound.flag`,
@@ -206,7 +206,7 @@ all.
    values, and SIFTED correlates those. `Y` is raw under an absolute
    threshold, the deficit from the best algorithm under a relative one. An
    algorithm that is good on no instance is not in `Y` at all, because the
-   build removes it before PRELIM normalises (`InstanceSpace.m:636-645`), so
+   build removes it before PRELIM normalises (`InstanceSpace.m`, `runPrelim`, "There are algorithms with no 'good' instances"), so
    a correlation with it counts for nothing; the script leaves such
    algorithms out and names them. Keep
    anything reaching |rho| >= `opts.sifted.rho` at p <= `opts.sifted.pval` for
@@ -214,7 +214,7 @@ all.
    space is in play read its own `model.opts.sifted` instead of assuming — the
    run may have set them differently. Clearing the floor is sufficient but not
    necessary: SIFTED keeps whichever feature correlates most with each
-   algorithm whatever that correlation is (`core/SIFTED.m:121`), so a candidate
+   algorithm whatever that correlation is (`core/SIFTED.m`, `row(1,:)`), so a candidate
    under the floor can still survive by being the best there is.
 
    Before discarding anything here, check whether the relationship is

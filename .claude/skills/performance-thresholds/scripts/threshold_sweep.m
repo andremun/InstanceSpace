@@ -31,9 +31,11 @@ function varargout = threshold_sweep(csvPath, varargin)
 %     uniqueByAlgo  cell array, each algorithm's unique-good share per candidate
 %
 %   The labels come from the toolkit's own PRELIM, called with
-%   pre-processing off, so they are the labels a build would use. Values
-%   PRELIM refuses (negative or infinite) get no labels: the report stops
-%   after the data blocks.
+%   pre-processing off, so they are the labels a build would use. As in a
+%   build, an instance with a missing outcome is removed first, as INIT
+%   removes it, and everything but the missing-value counts describes the
+%   instances that remain. Values the build refuses (negative or infinite)
+%   get no labels: the report stops after the data blocks.
 %
 %   Runs in MATLAB and in GNU Octave, with the toolkit on the path: it calls
 %   PRELIM and ISAdefaults. Octave needs the datatypes package loaded for the
@@ -87,16 +89,42 @@ maxPerf = logical(o.MaxPerf);
 absPerf = logical(o.AbsPerf);
 
 [Y, algoLabels, groups] = readAlgoColumns(char(o.csvPath));
-[ninst, nalgos] = size(Y);
+[nRows, nalgos] = size(Y);
+defaults = ISAdefaults(struct());
+% Values the build rejects outright, whatever the mode or epsilon. INIT stops
+% on an infinite value (ISA:INIT:nonFiniteData), and PRELIM refuses any
+% negative value (ISA:PRELIM:invalidPerformance).
+nInvalid = sum(Y(:) < 0 | isinf(Y(:)));
+% INIT removes every instance with a missing outcome, and stops instead
+% (ISA:INIT:incompleteData) if more than opts.prelim.nanThreshold of the
+% instances would go, counting those missing a feature value too
+% (core/INIT.m, removeIncompleteInstances). Count them on the file as read,
+% then go on with the instances the build keeps.
+missRow = any(isnan(Y), 2);
+nIncomplete = sum(missRow);
+incompleteFrac = nIncomplete / max(nRows, 1);
+nanFrac = mean(isnan(Y(:)));
+nanByAlgo = mean(isnan(Y), 1)';
+removedBySource = '';
+if nIncomplete > 0 && ~isempty(groups)
+    [srcs, ~, si] = unique(groups(:));
+    gone = accumarray(si, double(missRow));
+    tot = accumarray(si, 1);
+    hit = find(gone > 0)';
+    removedBySource = strjoin(arrayfun(@(g) sprintf('%s %d of %d', srcs{g}, ...
+        gone(g), tot(g)), hit, 'UniformOutput', false), ', ');
+end
+Y = Y(~missRow, :);
+if ~isempty(groups)
+    groups = groups(~missRow);
+end
+ninst = size(Y, 1);
+if ninst == 0
+    error('threshold_sweep:noCompleteInstances', ['every instance has a missing ' ...
+        'outcome, so the build would have none left']);
+end
 finite = Y(isfinite(Y));
 ybest = bestPerInstance(Y, maxPerf);
-% Values the build rejects outright, whatever the mode or epsilon. INIT stops
-% on an infinite value, and on a missing outcome for an instance that has
-% others observed (ISA:INIT:incompleteData); an instance with none observed is
-% dropped instead. PRELIM then refuses any negative value
-% (ISA:PRELIM:invalidPerformance).
-nInvalid = sum(Y(:) < 0 | isinf(Y(:)));
-nIncomplete = sum(any(isnan(Y), 2) & ~all(isnan(Y), 2));
 
 uniqVals = unique(finite);
 if numel(uniqVals) > 1
@@ -139,9 +167,10 @@ data.nAlgos = nalgos;
 data.algoLabels = algoLabels;
 data.globalMin = extremum(finite, @min);
 data.globalMax = extremum(finite, @max);
-data.nanFrac = mean(isnan(Y(:)));
+data.nanFrac = nanFrac;
 data.nInvalid = nInvalid;
 data.nIncomplete = nIncomplete;
+data.incompleteFrac = incompleteFrac;
 data.ybestZeroFrac = mean(ybest == 0);
 data.tieFrac = tieFrac;
 data.hasNegative = any(finite < 0);
@@ -186,16 +215,32 @@ end
 if nInvalid > 0
     warning('threshold_sweep:invalidPerformance', ['%d performance value(s) are ' ...
         'negative or infinite, so the build will stop in every mode, and AbsPerf ' ...
-        'does not help: INIT stops on an infinite value (ISA:INIT:incompleteData), ' ...
+        'does not help: INIT stops on an infinite value (ISA:INIT:nonFiniteData), ' ...
         'PRELIM on a negative one (ISA:PRELIM:invalidPerformance). Make the metric ' ...
-        'finite and nonnegative first; the labels below take those values as they ' ...
-        'stand.'], nInvalid);
+        'finite and nonnegative first; until then there are no labels to ' ...
+        'report.'], nInvalid);
 end
 if nIncomplete > 0
-    warning('threshold_sweep:incompleteOutcomes', ['%d instance(s) have some ' ...
-        'outcomes missing but not all. INIT stops a training build on them ' ...
-        '(ISA:INIT:incompleteData); an instance with every outcome missing is ' ...
-        'dropped instead. Fill the gaps or drop those instances.'], nIncomplete);
+    where = '';
+    if ~isempty(removedBySource)
+        where = sprintf(' By source: %s.', removedBySource);
+    end
+    if incompleteFrac > defaults.prelim.nanThreshold
+        warning('threshold_sweep:incompleteOutcomes', ['%d of %d instances (%.1f%%) ' ...
+            'have a missing outcome, more than opts.prelim.nanThreshold (%.1f%%) ' ...
+            'allows, so INIT stops the build (ISA:INIT:incompleteData) whatever the ' ...
+            'threshold. Fill the gaps or remove those instances.%s The labels below ' ...
+            'are for the complete instances.'], nIncomplete, nRows, ...
+            100 * incompleteFrac, 100 * defaults.prelim.nanThreshold, where);
+    else
+        warning('threshold_sweep:incompleteOutcomes', ['%d of %d instances (%.1f%%) ' ...
+            'have a missing outcome. INIT removes each one ' ...
+            '(ISA:INIT:incompleteInstances), and they count towards the ' ...
+            'opts.prelim.nanThreshold limit (%.1f%%) together with any instance ' ...
+            'missing a feature value.%s The labels below are for the instances ' ...
+            'the build keeps.'], nIncomplete, nRows, 100 * incompleteFrac, ...
+            100 * defaults.prelim.nanThreshold, where);
+    end
 end
 
 amin = nan(nalgos, 1);
@@ -210,7 +255,7 @@ for k = 1:nalgos
         amed(k) = median(col);
     end
 end
-perAlgo = table(algoLabels(:), amin, amax, amed, mean(isnan(Y), 1)', amax - amin, ...
+perAlgo = table(algoLabels(:), amin, amax, amed, nanByAlgo, amax - amin, ...
     'VariableNames', {'algorithm', 'min', 'max', 'median', 'nanFrac', 'range'});
 
 r = struct();
@@ -235,7 +280,6 @@ end
 
 % Every label below comes from PRELIM itself. Its tie-break draws from the
 % global random stream, so leave that stream as the caller had it.
-defaults = ISAdefaults(struct());
 prelimOpts = struct('MaxPerf', maxPerf, 'AbsPerf', absPerf, 'epsilon', 0, ...
     'betaThreshold', defaults.perf.betaThreshold, 'auto', false, 'bound', false, ...
     'norm', false);

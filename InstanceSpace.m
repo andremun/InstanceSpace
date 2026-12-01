@@ -630,7 +630,6 @@ classdef InstanceSpace
             prelimOpts.bound         = obj.opts.bound.flag;
             prelimOpts.norm          = obj.opts.norm.flag;
             prelimOpts.iqrMultiplier = obj.opts.prelim.iqrMultiplier;
-            prelimOpts.nanThreshold  = obj.opts.prelim.nanThreshold;
             rng(obj.opts.general.seed, 'twister');
             [data.X, data.Y, prelimOut] = PRELIM(data.X, data.Y, prelimOpts);
             idx = all(~prelimOut.Ybin, 1);
@@ -715,7 +714,7 @@ classdef InstanceSpace
             % overwrites model.data.featlabels in place with the
             % SIFTED-selected subset, so this is the only place the full,
             % positionally-correct training order (post opts.selvars.feats
-            % and nanThreshold drops) survives for evaluateTestSet to
+            % filtering) survives for evaluateTestSet to
             % validate metadata_test.csv's column order against.
             model_.featsel.labels = model_.data.featlabels;
             model_.preSiftedData = model_.data;

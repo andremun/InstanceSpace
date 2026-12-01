@@ -3,8 +3,10 @@ function [data, extra] = INIT(rootdir, opts, trainedModel)
 %
 %   Training mode  (2 args): [data, extra] = INIT(rootdir, opts)
 %     Reads rootdir/metadata.csv, applies opts.selvars.feats/.algos
-%     column filtering, and drops instances/features with too many
-%     missing values (opts.prelim.nanThreshold).
+%     column filtering, and removes instances with missing values. It
+%     never drops a feature or an algorithm. If more than
+%     opts.prelim.nanThreshold of the instances have a missing value, or
+%     any value is infinite, it raises an error instead.
 %
 %   Evaluation mode (3 args): [data, extra] = INIT(rootdir, opts, trainedModel)
 %     Reads rootdir/metadata_test.csv, applies the same opts.selvars
@@ -13,7 +15,8 @@ function [data, extra] = INIT(rootdir, opts, trainedModel)
 %     reconciles algorithm columns against trainedModel.data.algolabels:
 %     known algorithms line up by name at their trained column position,
 %     unseen ones are appended as new columns (NaN for training-only
-%     algorithms).
+%     algorithms). Instances with missing features are removed under the
+%     same opts.prelim.nanThreshold limit; missing outcomes are allowed.
 %
 %   InstanceSpace exposes this as its first build stage, 'init', and
 %   retains its output in model.init.data for independent PRELIM reruns.
@@ -130,6 +133,8 @@ if isEvalMode
         data.X = data.X(:,isselfeat);
         featlabelsAll = featlabelsAll(isselfeat);
     end
+    % Models built with v0.9.2 or earlier dropped features with missing
+    % values and recorded them here. Current builds never drop features.
     if isfield(trainedModel.data, 'discardedFeatures')
         keep = ~ismember(featlabelsAll, trainedModel.data.discardedFeatures);
         data.X = data.X(:,keep);
@@ -140,8 +145,8 @@ if isEvalMode
         error('ISA:InstanceSpace:featureCountMismatch', ...
             ['metadata_test.csv has %d feature column(s) after applying ' ...
              'opts.selvars.feats, but the trained model expects %d ' ...
-             '(some training features may have been dropped for exceeding ' ...
-             'opts.prelim.nanThreshold). Check that metadata_test.csv has the ' ...
+             '(models built with v0.9.2 or earlier may have dropped features ' ...
+             'with missing values). Check that metadata_test.csv has the ' ...
              'same feature_ columns as metadata.csv.'], ...
             numel(featlabelsAll), numel(trainedModel.prelim.lambdaX));
     end
@@ -195,6 +200,9 @@ if isEvalMode
     data.algolabels = lblaux;
     nalgos = size(data.Y, 2);
 
+    % Test outcomes may be missing: classifier scoring excludes them.
+    data = removeIncompleteInstances(data, featlabelsAll, data.algolabels, ...
+        false, opts.prelim.nanThreshold);
     data.Xraw = data.X;
     data.Yraw = data.Y;
 
@@ -202,7 +210,7 @@ if isEvalMode
     extra.modelalgos = modelalgos;
     extra.newalgos = newalgos;
     extra.nalgos = nalgos;
-    extra.ninst = ninst;
+    extra.ninst = size(data.X, 1);
 else
     % ---------------------------------------------------------------
     data.featlabels = varlabels(isfeat);
@@ -231,23 +239,8 @@ else
         data.algolabels = data.algolabels(isselalgo);
     end
 
-    idx = all(isnan(data.X), 2) | all(isnan(data.Y), 2);
-    if any(idx)
-        warning('-> There are instances with too many missing values. They are being removed to increase speed.');
-        data.X = data.X(~idx,:);
-        data.Y = data.Y(~idx,:);
-        data.instlabels = data.instlabels(~idx);
-        if isfield(data, 'S')
-            data.S = data.S(~idx);
-        end
-    end
-    idx = mean(isnan(data.X), 1) >= opts.prelim.nanThreshold;
-    data.discardedFeatures = data.featlabels(idx);
-    if any(idx)
-        warning('-> There are features with too many missing values. They are being removed to increase speed.');
-        data.X = data.X(:,~idx);
-        data.featlabels = data.featlabels(~idx);
-    end
+    data = removeIncompleteInstances(data, data.featlabels, data.algolabels, ...
+        true, opts.prelim.nanThreshold);
     ninst = size(data.X, 1);
     nuinst = size(unique(data.X, 'rows'), 1);
     if nuinst/ninst < 0.5
@@ -260,14 +253,55 @@ else
     data.algolabels = strrep(data.algolabels, 'algo_', '');
 end
 
-% Projection requires complete features. Missing test outcomes remain valid
-% and are excluded from classifier scoring. Training outcomes must be observed.
-bad = any(~isfinite(data.X), 2);
-if ~isEvalMode, bad = bad | any(~isfinite(data.Y), 2); end
-if any(bad)
-    error('ISA:INIT:incompleteData', ...
-        'Resolve missing/non-finite features or training outcomes for instances: %s.', ...
-        strjoin(cellstr(string(data.instlabels(bad))), ', '));
 end
 
+% =========================================================================
+function data = removeIncompleteInstances(data, featlabels, algolabels, needY, threshold)
+% The researcher is responsible for complete metadata, so INIT never drops
+% a feature or an algorithm. It removes instances with missing values only
+% while they are at most the fraction threshold of the file, and lists
+% them. Past that, or for an infinite value, it stops.
+featlabels = strrep(featlabels, 'feature_', '');
+algolabels = strrep(algolabels, 'algo_', '');
+names = cellstr(string(data.instlabels));
+
+infX = isinf(data.X);
+infY = isinf(data.Y);
+if any(infX(:)) || any(infY(:))
+    bad = any(infX, 2) | any(infY, 2);
+    error('ISA:INIT:nonFiniteData', ...
+        'Replace the infinite values in columns %s, for instances: %s.', ...
+        strjoin([featlabels(any(infX, 1)), algolabels(any(infY, 1))], ', '), ...
+        strjoin(names(bad), ', '));
+end
+
+missX = isnan(data.X);
+missY = isnan(data.Y) & needY;   % test outcomes may be missing
+bad = any(missX, 2) | any(missY, 2);
+if ~any(bad), return; end
+
+ninst = numel(bad);
+if sum(bad) > threshold*ninst
+    counts = [sum(missX, 1), sum(missY, 1)];
+    labels = [featlabels(:)', algolabels(:)'];
+    cols = find(counts > 0);
+    detail = strjoin(arrayfun(@(k) sprintf('%s (%d)', labels{k}, counts(k)), ...
+        cols, 'UniformOutput', false), ', ');
+    error('ISA:INIT:incompleteData', ...
+        ['%d of %d instances (%.1f%%) have missing values, more than ' ...
+         'opts.prelim.nanThreshold (%.1f%%) allows. Missing values per ' ...
+         'column: %s. Complete these values, or remove the affected columns ' ...
+         'or instances from the metadata.'], ...
+        sum(bad), ninst, 100*sum(bad)/ninst, 100*threshold, detail);
+end
+
+warning('ISA:INIT:incompleteInstances', ...
+    'Removing %d of %d instances with missing values: %s.', ...
+    sum(bad), ninst, strjoin(names(bad), ', '));
+data.X = data.X(~bad,:);
+data.Y = data.Y(~bad,:);
+data.instlabels = data.instlabels(~bad);
+if isfield(data, 'S')
+    data.S = data.S(~bad);
+end
 end

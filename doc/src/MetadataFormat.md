@@ -29,7 +29,13 @@ abalone_ori,0.332548382,0.210409617,0.035714286,0.164181841,0.167112964,0.895471
 
 ## Missing Values
 
-Leave a cell empty or write `NaN` for a missing value. A feature with at least `opts.prelim.nanThreshold` missing values is removed. After filtering, training requires complete features and performance values. Remaining missing values cause an error that names the affected instances. Evaluation requires complete retained features but permits missing performance values, which never count as observed failures in classifier scoring.
+Leave a cell empty or write `NaN` for a missing value. You are responsible for complete metadata: features and algorithms are never removed because of missing values.
+
+In training, an instance with a missing feature or performance value is removed, and a warning names it. If more than `opts.prelim.nanThreshold` of the instances (default 5%) have a missing value, `INIT` stops with `ISA:INIT:incompleteData` instead. The error gives the number of missing values in each column. Complete these values, or remove the affected columns or instances from the file.
+
+In evaluation, the same rule applies to missing feature values. Missing performance values are permitted, and never count as observed failures in classifier scoring.
+
+An infinite value (`Inf`) is not a missing value. It always stops `INIT` with `ISA:INIT:nonFiniteData`.
 
 Avoid `NA`, spreadsheet error codes such as `#DIV/0!`, and empty rows: they make MATLAB read the whole column as text, which then fails later in the pipeline.
 
@@ -51,6 +57,10 @@ The features determine what the instance space can reveal. Good features:
 Start with more candidate features than you need; `SIFTED` removes the ones that do not explain performance. See Smith-Miles & Muñoz (2023) for guidance on feature design.
 
 ## Version History
+
+### Unreleased — Missing values remove instances, not features
+
+Features are no longer removed for missing values. Instead, instances with missing values are removed, up to `opts.prelim.nanThreshold` of the file (default 5%). More than that stops the build. Models built with v0.9.2 or earlier still remove their recorded feature columns during exploration.
 
 ### v0.9.2 — Training feature schema
 

@@ -1,3 +1,11 @@
+# Instance Space Analysis Toolkit — Unreleased
+
+## Behaviour changes
+
+- **Missing values remove instances, not features.** The researcher is responsible for complete metadata, so `INIT` no longer removes a feature because it has missing values. It removes instances with a missing feature value, or a missing training outcome, and names them in a warning. `opts.prelim.nanThreshold` is now the largest fraction of instances that may be removed this way. Its default is **0.05**; previously it was a per-feature fraction with a default of 0.20. Above the limit, `INIT` stops with `ISA:INIT:incompleteData`, and the error gives the number of missing values in each column. Evaluation applies the same rule to missing feature values and still permits missing outcomes. An infinite value is invalid, not missing, and raises `ISA:INIT:nonFiniteData`. Options files that set `nanThreshold` keep their value with the new meaning. Models built with v0.9.2 or earlier still remove their recorded feature columns during exploration ([#70](https://github.com/andremun/InstanceSpace/issues/70)).
+
+---
+
 # Instance Space Analysis Toolkit — v0.9.2
 
 Corrected training, exploration and reporting contracts, serial GNU Octave support, an independent INIT stage, a reference documentation site, and test infrastructure. It supports **MATLAB R2025a or later** and the bounded Octave workflow described below.

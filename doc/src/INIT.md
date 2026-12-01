@@ -11,9 +11,9 @@ Read and filter instance metadata
 
 ## Description
 
-`[data,extra] = INIT(rootdir,opts)` reads `rootdir/metadata.csv`, keeps the features and algorithms listed in `opts.selvars.feats` and `opts.selvars.algos` (all of them when these fields are absent), and returns the matrices the other stages need.
+`[data,extra] = INIT(rootdir,opts)` reads `rootdir/metadata.csv`, keeps the features and algorithms listed in `opts.selvars.feats` and `opts.selvars.algos` (all of them when these fields are absent), and returns the matrices the other stages need. It removes instances with a missing feature or performance value and names them in a warning. It never removes a feature or an algorithm. If more than `opts.prelim.nanThreshold` of the instances have a missing value, it raises `ISA:INIT:incompleteData`. An infinite value raises `ISA:INIT:nonFiniteData`.
 
-`[data,extra] = INIT(rootdir,opts,trainedModel)` reads `rootdir/metadata_test.csv` for evaluation. It checks that the test file has the trained model's features in the same order, and aligns the algorithm columns with the trained model: known algorithms go to their trained position, new algorithms are appended, and trained algorithms missing from the test file get a column of `NaN`.
+`[data,extra] = INIT(rootdir,opts,trainedModel)` reads `rootdir/metadata_test.csv` for evaluation. It checks that the test file has the trained model's features in the same order, and aligns the algorithm columns with the trained model: known algorithms go to their trained position, new algorithms are appended, and trained algorithms missing from the test file get a column of `NaN`. Instances with a missing feature value are removed under the same `opts.prelim.nanThreshold` limit. Missing performance values are permitted.
 
 `InstanceSpace.build` exposes this as the first stage, `init`. Its output is cached in `model.init.data` for subsequent `prelim` runs. Both build and explore callbacks report `init` before `prelim`.
 
@@ -47,7 +47,7 @@ Folder that contains `metadata.csv` (training) or `metadata_test.csv` (evaluatio
 
 *structure*
 
-The complete options structure. INIT reads `opts.selvars.feats` and `opts.selvars.algos`, cell arrays of column names including their `feature_`/`algo_` prefix.
+The complete options structure. INIT reads `opts.selvars.feats` and `opts.selvars.algos`, cell arrays of column names including their `feature_`/`algo_` prefix, and `opts.prelim.nanThreshold`, the largest fraction of instances it may remove for missing values (default `0.05`).
 
 ### `trainedModel` — Trained model
 
@@ -97,6 +97,10 @@ Empty in training mode. In evaluation mode: `featlabelsAll`, `modelalgos` (numbe
 - Evaluation fails with `ISA:InstanceSpace:featureOrderMismatch` when `metadata_test.csv` lists its features in a different order from the training file.
 
 ## Version History
+
+### Unreleased — Missing values remove instances, not features
+
+INIT no longer removes features with missing values, and no longer returns `data.discardedFeatures`. It removes instances with missing values, up to `opts.prelim.nanThreshold` (now `0.05`, previously a per-feature fraction of `0.20`), and raises `ISA:INIT:incompleteData` above that. Infinite values raise `ISA:INIT:nonFiniteData`. Evaluation with a model built by v0.9.2 or earlier still removes the features that model recorded.
 
 ### v0.9.2 — Independent pipeline stage
 

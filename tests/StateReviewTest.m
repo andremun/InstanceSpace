@@ -76,21 +76,63 @@ classdef StateReviewTest < matlab.unittest.TestCase
             opts = ISAvalidateOpts(struct('pythia',struct('tuning','NONE')));
             tc.verifyEqual(opts.pythia.tuning,'none');
         end
-        function testDroppedFeatureReplay(tc)
+        function testLegacyDroppedFeatureReplay(tc)
+            % Models built with v0.9.2 or earlier recorded features dropped
+            % for missing values; exploration still removes them.
             file = fullfile(tc.Folder,'metadata.csv'); T = readtable(file);
-            T.feature_b(:) = NaN; writetable(T,file);
+            writetable(removevars(T,'feature_b'),file);
             obj = InstanceSpace(tc.Folder,tc.Opts).build('stages',{'prelim'});
+            obj.model.data.discardedFeatures = {'feature_b'};
             T.feature_b(:) = 10; writetable(T,fullfile(tc.Folder,'metadata_test.csv'));
             [data,~] = INIT([tc.Folder filesep],obj.opts,obj.model);
             tc.verifyEqual(data.X,obj.model.data.Xraw);
             tc.verifyEqual(size(data.X,2),3);
         end
-        function testSparseMissingDataRejected(tc)
+        function testFewIncompleteInstancesRemoved(tc)
+            % One missing feature value and one missing outcome: 2 of 30
+            % instances, within a 10% limit. No column is dropped.
             file = fullfile(tc.Folder,'metadata.csv'); T = readtable(file);
-            T.feature_a(1) = NaN; writetable(T,file);
-            tc.verifyError(@() InstanceSpace(tc.Folder,tc.Opts).build('stages',{'prelim'}),'ISA:INIT:incompleteData');
-            T.feature_a(1) = 1; T.algo_a(1) = NaN; writetable(T,file);
-            tc.verifyError(@() InstanceSpace(tc.Folder,tc.Opts).build('stages',{'prelim'}),'ISA:INIT:incompleteData');
+            T.feature_a(3) = NaN; T.algo_b(7) = NaN; writetable(T,file);
+            opts = tc.Opts; opts.prelim.nanThreshold = .10;
+            tc.verifyWarning(@() InstanceSpace(tc.Folder,opts).build('stages',{'init'}),'ISA:INIT:incompleteInstances');
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture('ISA:INIT:incompleteInstances'));
+            data = InstanceSpace(tc.Folder,opts).build('stages',{'init'}).model.init.data;
+            tc.verifyEqual(size(data.X),[28 4]);
+            tc.verifyEqual(size(data.Y),[28 2]);
+            tc.verifyFalse(any(ismember(data.instlabels,{'i3','i7'})));
+            tc.verifyFalse(isfield(data,'discardedFeatures'));
+        end
+        function testTooManyIncompleteInstancesRejected(tc)
+            % The default limit is 5%: 2 of 30 instances is too many.
+            file = fullfile(tc.Folder,'metadata.csv'); T = readtable(file);
+            T.feature_a(1:2) = NaN; writetable(T,file);
+            tc.verifyError(@() InstanceSpace(tc.Folder,tc.Opts).build('stages',{'init'}),'ISA:INIT:incompleteData');
+            try
+                InstanceSpace(tc.Folder,tc.Opts).build('stages',{'init'});
+            catch err
+                tc.verifySubstring(err.message,'2 of 30 instances');
+                tc.verifySubstring(err.message,'a (2)');
+            end
+            % A mostly empty feature stops the build instead of being dropped.
+            T = readtable(file); T.feature_a(:) = 1; T.feature_b(:) = NaN; writetable(T,file);
+            tc.verifyError(@() InstanceSpace(tc.Folder,tc.Opts).build('stages',{'init'}),'ISA:INIT:incompleteData');
+            % Infinite values are invalid, not missing.
+            T.feature_b(:) = 1; T.algo_a(5) = Inf; writetable(T,file);
+            tc.verifyError(@() InstanceSpace(tc.Folder,tc.Opts).build('stages',{'init'}),'ISA:INIT:nonFiniteData');
+        end
+        function testEvalIncompleteInstances(tc)
+            obj = InstanceSpace(tc.Folder,tc.Opts).build('stages',{'prelim'});
+            T = readtable(fullfile(tc.Folder,'metadata.csv'));
+            T.algo_a(2) = NaN; T.feature_c(4) = NaN;
+            writetable(T,fullfile(tc.Folder,'metadata_test.csv'));
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture('ISA:INIT:incompleteInstances'));
+            [data,extra] = INIT([tc.Folder filesep],obj.opts,obj.model);
+            % Missing test outcomes stay; a missing feature removes the instance.
+            tc.verifyEqual(extra.ninst,29);
+            tc.verifyFalse(any(strcmp(data.instlabels,'i4')));
+            tc.verifyTrue(isnan(data.Y(strcmp(data.instlabels,'i2'),1)));
+            T.feature_c(4:6) = NaN; writetable(T,fullfile(tc.Folder,'metadata_test.csv'));
+            tc.verifyError(@() INIT([tc.Folder filesep],obj.opts,obj.model),'ISA:INIT:incompleteData');
         end
         function testSiftedRestoresInput(tc)
             file = fullfile(tc.Folder,'metadata.csv'); T = readtable(file);

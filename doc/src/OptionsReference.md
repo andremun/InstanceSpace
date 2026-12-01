@@ -45,7 +45,7 @@ Data preparation. Used by `INIT` and `PRELIM`.
 | Field | Default | Description |
 |---|---|---|
 | `iqrMultiplier` | `5` | Features are bounded to `median ± iqrMultiplier*IQR`. |
-| `nanThreshold` | `0.20` | A feature with at least this fraction of missing values is removed. |
+| `nanThreshold` | `0.05` | Largest fraction of instances that `INIT` may remove because they have missing values. Above it, `INIT` stops with an error. `0` accepts no missing values. |
 
 ## opts.auto
 

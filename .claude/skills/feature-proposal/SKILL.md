@@ -170,12 +170,17 @@ all.
 
 1. **Degeneracy.** Drop a constant column — it carries no information — and
    note that at or above `opts.prelim.nanThreshold`, 20% missing by default,
-   the pipeline drops the column for you whatever you think of it. A
-   near-constant column is a warning, not a rejection: a feature that is 1 on
-   exactly the instances one algorithm handles and 0 elsewhere is near-constant
-   and perfect. Usually what the imbalance costs is sample size, since the
-   correlation rests on the minority rows alone, so take it to the correlation
-   check rather than discarding it here.
+   the pipeline drops the column for you whatever you think of it. Below
+   that cut a missing value is fatal another way: `INIT` keeps the column,
+   then refuses to build, because training features must be complete
+   (`ISA:INIT:incompleteData`, which names the instances), and an infinite
+   value does the same. Fill the gaps, or redefine the feature so every
+   instance has a value. A near-constant column is a warning, not a
+   rejection: a feature that is 1 on exactly the instances one algorithm
+   handles and 0 elsewhere is near-constant and perfect. Usually what the
+   imbalance costs is sample size, since the correlation rests on the
+   minority rows alone, so take it to the correlation check rather than
+   discarding it here.
 
    One kind of imbalance costs more than that, and a binary feature walks
    straight into it, so check the interquartile range as well. If the middle

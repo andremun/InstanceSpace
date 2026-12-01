@@ -153,6 +153,7 @@ end
 say('== reject 1: degeneracy ==\n');
 say('%-28s %8s %6s %8s %9s\n', 'feature', 'distinct', 'mode', 'missing', 'minority');
 alive = true(1, m);
+incomplete = false(1, m);
 [~, spread] = isacompat.columnQuartiles(featRaw);
 degen = cell(m, 1);
 for j = 1:m
@@ -177,6 +178,13 @@ for j = 1:m
     elseif missing >= d.prelim.nanThreshold
         alive(j) = false;
         note = sprintf('  FAIL missing >= %.0f%%, INIT would drop it', 100 * d.prelim.nanThreshold);
+    elseif any(~isfinite(v))
+        % Below the cut INIT keeps the column, then refuses to build with it.
+        alive(j) = false;
+        incomplete(j) = true;
+        bad = find(~isfinite(v));
+        note = sprintf('  FAIL %d missing or infinite, so the build stops, e.g. %s', ...
+            numel(bad), strjoin(ids(bad(1:min(3, end)))', ', '));
     elseif spread(j) == 0 && bounding
         alive(j) = false;
         minority = sprintf('%9d', numel(obs) - top);
@@ -190,6 +198,13 @@ for j = 1:m
 end
 say(['  %d/%d pass. A WARN passes through to the next check; all it costs is\n' ...
      '  sample size, since the correlation rests on the minority rows alone.\n'], sum(alive), m);
+if any(incomplete)
+    say(['  A column missing on fewer rows than the %.0f%% cut is worse off than one above it.\n' ...
+         '  INIT keeps it, then refuses to build: training features must be complete, so it\n' ...
+         '  stops with ISA:INIT:incompleteData and names the instances. Infinite values stop it\n' ...
+         '  the same way. Fill those values in, or redefine the feature so every instance has one.\n'], ...
+         100 * d.prelim.nanThreshold);
+end
 if bounding
     say(['  A zero IQR is different and is fatal as the pipeline is configured: the middle 50%%\n' ...
          '  of the column is a single value, so median +/- %g*IQR has zero width and PRELIM''s\n' ...
@@ -203,6 +218,9 @@ else
 end
 
 % ---- reject 2: SIFTED's correlation filter ------------------------------
+% A column that failed above for an infinite value is still shown below; as a
+% gap, not as Inf, which PRELIM's Box-Cox fit cannot take.
+featRaw(isinf(featRaw)) = NaN;
 ppopts = popts;
 ppopts.auto = logical(a.Preproc);
 ppopts.bound = logical(a.Bound);
@@ -287,6 +305,23 @@ if ~isempty(existing)
     [eids, enames, existRaw] = readNumericCsv(existing);
     enames = dropPrefix(enames, 'feature_');
     existRaw = alignRows(ids, eids, existRaw, existing);
+    % INIT drops an existing column at or above the cut and stops the build on
+    % one with any other gap, so neither reaches SIFTED. Leave both out.
+    eDropped = mean(isnan(existRaw), 1) >= d.prelim.nanThreshold;
+    eStops = ~eDropped & any(~isfinite(existRaw), 1);
+    if any(eDropped)
+        say('  existing features INIT would drop (>= %.0f%% missing), left out: %s\n', ...
+            100 * d.prelim.nanThreshold, strjoin(enames(eDropped), ', '));
+    end
+    if any(eStops)
+        say(['  existing features with missing or infinite values, left out. As they stand\n' ...
+             '  the build would stop at INIT (ISA:INIT:incompleteData): %s\n'], strjoin(enames(eStops), ', '));
+    end
+    existRaw = existRaw(:, ~(eDropped | eStops));
+    enames = enames(~(eDropped | eStops));
+    if isempty(enames)
+        error('evaluate:noExisting', '%s: no existing feature is complete enough to compare against', existing);
+    end
     existProc = runPrelim(existRaw, perfRaw, ppopts, 'processed');
     near = cell(numel(survivors), 1);
     rNear = zeros(numel(survivors), 1);
@@ -556,12 +591,9 @@ end
 function grp = siftedClusters(M, K, s)
 % siftedClusters  Group columns of M the way SIFTED does (core/SIFTED.m:176).
 %   kmeans on correlation distance, over features as points, with SIFTED's
-%   MaxIter, Replicates and seed. A missing value is replaced by its feature's
-%   mean first, since kmeans would otherwise drop the whole feature.
+%   MaxIter, Replicates and seed. Every column is complete by now: one with a
+%   missing value failed the degeneracy check, as it would stop the build.
 M = M';
-mu = mean(M, 2, 'omitnan');
-[ri, ci] = find(isnan(M));
-M(sub2ind(size(M), ri, ci)) = mu(ri);
 prev = rng;
 restore = onCleanup(@() rng(prev));
 rng(s.seed, 'twister');
@@ -576,7 +608,6 @@ function auc = cvAuc(X, y, folds)
 % cvAuc  Mean K-fold ROC AUC of an L2 logistic regression on X.
 %   Folds are stratified and deterministic: each class's instances are dealt
 %   round-robin in file order, so MATLAB and Octave give the same result.
-%   Missing values take the training fold's mean.
 fold = zeros(numel(y), 1);
 for cls = [0 1]
     idx = find(y == cls);
@@ -586,19 +617,10 @@ aucs = zeros(1, folds);
 for f = 1:folds
     tr = fold ~= f;
     te = ~tr;
-    mu = mean(X(tr, :), 1, 'omitnan');
-    mu(isnan(mu)) = 0;
-    Xtr = fillMissing(X(tr, :), mu);
-    Xte = fillMissing(X(te, :), mu);
-    w = fitLogistic(Xtr, y(tr));
-    aucs(f) = rocAuc([ones(sum(te), 1), Xte] * w, y(te));
+    w = fitLogistic(X(tr, :), y(tr));
+    aucs(f) = rocAuc([ones(sum(te), 1), X(te, :)] * w, y(te));
 end
 auc = mean(aucs);
-end
-
-function X = fillMissing(X, mu)
-[ri, ci] = find(isnan(X));
-X(sub2ind(size(X), ri, ci)) = mu(ci);
 end
 
 function w = fitLogistic(X, y)

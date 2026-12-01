@@ -214,6 +214,10 @@ usually wrong, and the answer decides whether any of this is worth doing.
 | `CONSTANT` | column never varies | unidentifiable from values; record it and move on |
 | `FLAT` | constant within a `'Sample'`, but not in the column | not a verdict; raise `'Sample'` or drop it |
 
+A missing cell — empty, or `NaN` written out — is not scored: the verdict
+covers the observed rows, and its line says how many were missing. `Inf` is a
+value, not a gap, so a column holding one still errors.
+
 The three `EXACT` verdicts are answers. `AFFINE` and `MONOTONE` are not: a
 definition that merely correlates says nothing about how the column was
 calculated, however well the name fits.

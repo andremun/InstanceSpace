@@ -136,7 +136,8 @@ end
 % not be reported as CONSTANT, which in this skill means unidentifiable.
 varies = false(1, numel(cols));
 for c = 1:numel(cols)
-    varies(c) = numel(unique(cells(:, colPos(c)))) > 1;
+    colCells = strtrim(cells(:, colPos(c)));
+    varies(c) = numel(unique(colCells(~missingCells(colCells)))) > 1;
 end
 
 % Sample against the columns actually being verified. The source column is
@@ -212,16 +213,31 @@ for c = 1:numel(cols)
     di = find(strcmp(defNames, col), 1);
     if isempty(di), continue; end
     s = strtrim(cells(keep, colPos(c)));
+    % A missing cell (empty or NaN) is legitimate in a raw column: the original
+    % code gave no value there. Score the observed rows and say how many were not.
+    miss = missingCells(s);
+    if all(miss)
+        fail(col, 'every cell in the column is missing');
+        continue;
+    end
     [y, okNum] = parseNumbers(s);
-    if ~all(okNum)
-        bad = s(~okNum);
+    if ~all(okNum | miss)
+        bad = s(~okNum & ~miss);
         fail(col, sprintf('%d non-numeric cell(s), e.g. %s', numel(bad), ...
             cellList(bad(1:min(3, end)))));
         continue;
     end
+    s = s(~miss);
+    y = y(~miss);
+    colKids = kids(~miss);
+    colObjs = kobjs(~miss);
+    missNote = '';
+    if any(miss)
+        missNote = sprintf('  [%d missing, not scored]', sum(miss));
+    end
     if ~all(isfinite(y))
-        % NaN and Inf parse cleanly and would then silently poison every
-        % comparison, so stop here rather than report a meaningless verdict.
+        % Inf parses cleanly and would then silently poison every comparison,
+        % so stop here rather than report a meaningless verdict.
         fail(col, sprintf('%d non-finite cell(s) in the column', sum(~isfinite(y))));
         continue;
     end
@@ -231,9 +247,9 @@ for c = 1:numel(cols)
     f = defs.features{di, 2};
     t0 = tic;
     try
-        v = zeros(numel(kids), 1);
-        for i = 1:numel(kids)
-            out = f(kobjs{i});
+        v = zeros(numel(colKids), 1);
+        for i = 1:numel(colKids)
+            out = f(colObjs{i});
             if ~isnumeric(out) && ~islogical(out) || numel(out) ~= 1
                 error('verify:notScalar', 'definition returned a %s of size %s', ...
                     class(out), mat2str(size(out)));
@@ -248,12 +264,12 @@ for c = 1:numel(cols)
     secsNames{end + 1} = col; %#ok<AGROW>
     if isscalar(unique(round12(y)))
         if ~isempty(picked) && varies(c)
-            say('%-52s FLAT        constant in this sample but not in the column; raise Sample to score it\n', col);
+            say('%-52s FLAT        constant in this sample but not in the column; raise Sample to score it%s\n', col, missNote);
             tally = bump(tally, 'FLAT');
             res(end + 1) = struct('column', col, 'verdict', 'FLAT', 'note', '', 'failing', 0); %#ok<AGROW>
             continue;
         end
-        say('%-52s CONSTANT    column never varies; any constant matches it\n', col);
+        say('%-52s CONSTANT    column never varies; any constant matches it%s\n', col, missNote);
         tally = bump(tally, 'CONSTANT');
         res(end + 1) = struct('column', col, 'verdict', 'CONSTANT', 'note', '', 'failing', 0); %#ok<AGROW>
         continue;
@@ -267,9 +283,9 @@ for c = 1:numel(cols)
     end
     secs = '';
     if secsBy(end) >= 1.0, secs = sprintf('  [%.1fs]', secsBy(end)); end
-    say('%-52s %-11s %s%s\n', col, verdict, note, secs);
+    say('%-52s %-11s %s%s%s\n', col, verdict, note, secs, missNote);
     if ~isempty(bad) && ~strcmp(verdict, 'NO MATCH')
-        line = structured(bad, kids, y, v);
+        line = structured(bad, colKids, y, v);
         if ~isempty(line), say('%s\n', line); end
     end
 end
@@ -525,8 +541,14 @@ end
 
 function lane = valueLane(cells, idx, pos)
 % Rows of idx ordered ends-first by the column at pos, or [] if it is not numeric.
+% Missing cells have no place in the order, so they are left out of it.
+idx = idx(:)';
+miss = missingCells(strtrim(cells(idx, pos)))';
 [vals, ok] = parseNumbers(cells(idx, pos));
-if ~all(ok), lane = []; return; end
+if ~all(ok(:)' | miss), lane = []; return; end
+idx = idx(~miss);
+vals = vals(~miss);
+if isempty(idx), lane = []; return; end
 [~, o] = sort(vals);
 order = idx(o);
 lane = order(bisectOrder(numel(order)));
@@ -713,6 +735,12 @@ while i <= numel(line)
     i = i + 1;
 end
 f{end + 1} = buf;
+end
+
+function miss = missingCells(s)
+% Empty cells and NaN spelled out are missing values, not numbers.
+miss = cellfun(@isempty, s(:)) | ...
+    ~cellfun(@isempty, regexpi(s(:), '^[+-]?nan$', 'once'));
 end
 
 function [x, ok] = parseNumbers(s)

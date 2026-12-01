@@ -35,7 +35,9 @@ function [data, extra] = INIT(rootdir, opts, trainedModel)
 %             Y, Xraw, Yraw, algolabels. Training mode also: featlabels
 %             (evaluation mode's equivalent is finalised later by the
 %             caller, after featsel.idx subsetting -- see extra.featlabelsAll)
-%     extra - training mode: struct() (unused)
+%     extra - training mode: struct with rows (row numbers in
+%             metadata.csv of the instances kept, for
+%             opts.selvars.fileidx) and nrows (rows in metadata.csv)
 %             evaluation mode: struct with featlabelsAll (feature labels,
 %             'feature_'-prefixed, after opts.selvars.feats filtering but
 %             before featsel.idx subsetting), modelalgos, newalgos, nalgos,
@@ -239,8 +241,12 @@ else
         data.algolabels = data.algolabels(isselalgo);
     end
 
-    data = removeIncompleteInstances(data, data.featlabels, data.algolabels, ...
+    [data, keep] = removeIncompleteInstances(data, data.featlabels, data.algolabels, ...
         true, opts.prelim.nanThreshold);
+    % opts.selvars.fileidx lists rows of metadata.csv, so keep the mapping
+    % from the retained instances back to those rows.
+    extra.rows = find(keep);
+    extra.nrows = numel(keep);
     ninst = size(data.X, 1);
     nuinst = size(unique(data.X, 'rows'), 1);
     if nuinst/ninst < 0.5
@@ -256,7 +262,7 @@ end
 end
 
 % =========================================================================
-function data = removeIncompleteInstances(data, featlabels, algolabels, needY, threshold)
+function [data, keep] = removeIncompleteInstances(data, featlabels, algolabels, needY, threshold)
 % The researcher is responsible for complete metadata, so INIT never drops
 % a feature or an algorithm. It removes instances with missing values only
 % while they are at most the fraction threshold of the file, and lists
@@ -278,10 +284,13 @@ end
 missX = isnan(data.X);
 missY = isnan(data.Y) & needY;   % test outcomes may be missing
 bad = any(missX, 2) | any(missY, 2);
+keep = ~bad;
 if ~any(bad), return; end
 
 ninst = numel(bad);
-if sum(bad) > threshold*ninst
+% Compare fractions: threshold*ninst can round below an integer and reject
+% a file whose missing fraction equals the threshold.
+if sum(bad)/ninst > threshold
     counts = [sum(missX, 1), sum(missY, 1)];
     labels = [featlabels(:)', algolabels(:)'];
     cols = find(counts > 0);

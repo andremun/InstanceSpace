@@ -615,10 +615,12 @@ classdef InstanceSpace
         end
 
         function obj = runInit(obj)
-            data = INIT(obj.rootdir, obj.opts);
+            [data, extra] = INIT(obj.rootdir, obj.opts);
             % Publish loaded data and keep a value snapshot for every PRELIM
             % rerun, including algorithms/features later removed or subset.
-            obj.model = struct('init', struct('data', data), 'data', data);
+            % rows maps the kept instances to metadata.csv rows for fileidx.
+            obj.model = struct('init', struct('data', data, 'rows', extra.rows, ...
+                'nrows', extra.nrows), 'data', data);
         end
 
         function obj = runPrelim(obj)
@@ -667,16 +669,31 @@ classdef InstanceSpace
                 subsetIndex = test(aux);
             elseif fileindexed
                 fprintf('[BUILD] Using a subset of the instances.\n');
-                subsetIndex = false(size(data.X,1), 1);
                 if ~isfile(obj.opts.selvars.fileidx)
                     error('ISA:InstanceSpace:missingIndexFile', 'Subset index file not found: %s.', obj.opts.selvars.fileidx);
                 end
+                % Indices are rows of metadata.csv. INIT may have removed
+                % incomplete rows, so map through the rows it kept. A
+                % snapshot from v0.9.2 or earlier has no mapping; its rows
+                % are the instances themselves.
+                if isfield(obj.model.init, 'rows')
+                    rows = obj.model.init.rows; nrows = obj.model.init.nrows;
+                else
+                    rows = (1:ninst)'; nrows = ninst;
+                end
                 aux = table2array(readtable(obj.opts.selvars.fileidx));
                 if ~(isnumeric(aux) && isvector(aux) && all(isfinite(aux)) && ...
-                        all(aux >= 1 & aux <= ninst & aux == floor(aux)))
-                    error('ISA:InstanceSpace:badIndices', 'Subset indices must be integers in [1, %d].', ninst);
+                        all(aux >= 1 & aux <= nrows & aux == floor(aux)))
+                    error('ISA:InstanceSpace:badIndices', 'Subset indices must be integers in [1, %d].', nrows);
                 end
-                subsetIndex(aux) = true;
+                removed = setdiff(aux(:), rows);
+                if ~isempty(removed)
+                    error('ISA:InstanceSpace:removedIndices', ...
+                        ['Subset indices refer to rows of metadata.csv that INIT removed ' ...
+                         'for missing values: %s. Remove them from %s or complete those rows.'], ...
+                        strjoin(string(removed'), ', '), obj.opts.selvars.fileidx);
+                end
+                subsetIndex = ismember(rows, aux);
             elseif bydensity
                 fprintf('[BUILD] Creating a small scale experiment for validation based on density.\n');
                 [subsetIndex, densityIsDissimilar, densityIsVISA, densityUnif] = ...

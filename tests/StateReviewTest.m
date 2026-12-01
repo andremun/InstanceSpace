@@ -120,6 +120,34 @@ classdef StateReviewTest < matlab.unittest.TestCase
             T.feature_b(:) = 1; T.algo_a(5) = Inf; writetable(T,file);
             tc.verifyError(@() InstanceSpace(tc.Folder,tc.Opts).build('stages',{'init'}),'ISA:INIT:nonFiniteData');
         end
+        function testMissingFractionEqualToThreshold(tc)
+            % 0.29*100 rounds to 28.999999999999996; exactly 29% missing
+            % must still be accepted.
+            rng(5); T = array2table(rand(100,3),'VariableNames',{'feature_a','feature_b','algo_a'});
+            T.instances = cellstr("i"+(1:100)');
+            T.feature_a(1:29) = NaN; writetable(T,fullfile(tc.Folder,'metadata.csv'));
+            opts = tc.Opts; opts.prelim.nanThreshold = .29;
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture('ISA:INIT:incompleteInstances'));
+            data = InstanceSpace(tc.Folder,opts).build('stages',{'init'}).model.init.data;
+            tc.verifyEqual(size(data.X,1),71);
+            T.feature_a(30) = NaN; writetable(T,fullfile(tc.Folder,'metadata.csv'));
+            tc.verifyError(@() InstanceSpace(tc.Folder,opts).build('stages',{'init'}),'ISA:INIT:incompleteData');
+        end
+        function testFileIndexUsesMetadataRows(tc)
+            % fileidx lists rows of metadata.csv. Removing incomplete row 3
+            % must not shift the instances that later indices select.
+            file = fullfile(tc.Folder,'metadata.csv'); T = readtable(file);
+            T.feature_a(3) = NaN; writetable(T,file);
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture('ISA:INIT:incompleteInstances'));
+            opts = tc.Opts; opts.selvars.fileidxflag = true;
+            opts.selvars.fileidx = fullfile(tc.Folder,'indices.csv');
+            writetable(table([1;2;4;7;12;18;25;30]),opts.selvars.fileidx);
+            obj = InstanceSpace(tc.Folder,opts).build('stages',{'prelim'});
+            tc.verifyEqual(obj.model.init.rows,[1 2 4:30]');
+            tc.verifyEqual(obj.model.data.instlabels(:)',{'i1','i2','i4','i7','i12','i18','i25','i30'});
+            writetable(table([1;3;7]),opts.selvars.fileidx);
+            tc.verifyError(@() InstanceSpace(tc.Folder,opts).build('stages',{'prelim'}),'ISA:InstanceSpace:removedIndices');
+        end
         function testEvalIncompleteInstances(tc)
             obj = InstanceSpace(tc.Folder,tc.Opts).build('stages',{'prelim'});
             T = readtable(fullfile(tc.Folder,'metadata.csv'));

@@ -89,7 +89,7 @@ Categorical vector, present only when the file has a `source` column.
 
 *structure*
 
-Empty in training mode. In evaluation mode: `featlabelsAll`, `modelalgos` (number of trained algorithms), `newalgos` (algorithms new in the test file), `nalgos` and `ninst`.
+In training mode: `rows`, the row numbers in `metadata.csv` of the instances kept, and `nrows`, the number of rows in `metadata.csv`. `InstanceSpace` stores them in `model.init` so that `opts.selvars.fileidx` selects the intended rows. In evaluation mode: `featlabelsAll`, `modelalgos` (number of trained algorithms), `newalgos` (algorithms new in the test file), `nalgos` and `ninst`.
 
 ## Tips
 
@@ -100,7 +100,7 @@ Empty in training mode. In evaluation mode: `featlabelsAll`, `modelalgos` (numbe
 
 ### Unreleased — Missing values remove instances, not features
 
-INIT no longer removes features with missing values, and no longer returns `data.discardedFeatures`. It removes instances with missing values, up to `opts.prelim.nanThreshold` (now `0.05`, previously a per-feature fraction of `0.20`), and raises `ISA:INIT:incompleteData` above that. Infinite values raise `ISA:INIT:nonFiniteData`. Evaluation with a model built by v0.9.2 or earlier still removes the features that model recorded.
+INIT no longer removes features with missing values, and no longer returns `data.discardedFeatures`. It removes instances with missing values, up to `opts.prelim.nanThreshold` (now `0.05`, previously a per-feature fraction of `0.20`), and raises `ISA:INIT:incompleteData` above that. Infinite values raise `ISA:INIT:nonFiniteData`. In training mode, `extra` returns the kept rows of `metadata.csv`. Evaluation with a model built by v0.9.2 or earlier still removes the features that model recorded.
 
 ### v0.9.2 — Independent pipeline stage
 

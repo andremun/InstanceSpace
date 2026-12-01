@@ -290,7 +290,7 @@ if ~any(bad), return; end
 ninst = numel(bad);
 % Compare fractions: threshold*ninst can round below an integer and reject
 % a file whose missing fraction equals the threshold.
-if sum(bad)/ninst > threshold
+if mean(bad) > threshold
     counts = [sum(missX, 1), sum(missY, 1)];
     labels = [featlabels(:)', algolabels(:)'];
     cols = find(counts > 0);
@@ -301,7 +301,7 @@ if sum(bad)/ninst > threshold
          'opts.prelim.nanThreshold (%.1f%%) allows. Missing values per ' ...
          'column: %s. Complete these values, or remove the affected columns ' ...
          'or instances from the metadata.'], ...
-        sum(bad), ninst, 100*sum(bad)/ninst, 100*threshold, detail);
+        sum(bad), ninst, 100*mean(bad), 100*threshold, detail);
 end
 
 warning('ISA:INIT:incompleteInstances', ...

@@ -83,7 +83,7 @@ and that none of it has been measured.
 Much more efficient. Do this whenever a feature set exists.
 
 1. **Audit the existing set first.** Degenerate and near-constant columns;
-   missing-value rates against the 20% cut INIT applies; redundancy clusters, grouped
+   missing values, which cost instances (see Reject); redundancy clusters, grouped
    the way SIFTED will group them — k-means on correlation distance into
    `opts.sifted.K` clusters, 10 by default, and read from an existing space's
    own `model.opts.sifted` where there is one — and which algorithms each column
@@ -168,14 +168,19 @@ Two checks, in this order, both cheap. Neither asks whether a feature is any
 good — that is Rank's job. These only remove candidates that cannot work at
 all.
 
-1. **Degeneracy.** Drop a constant column — it carries no information — and
-   note that at or above `opts.prelim.nanThreshold`, 20% missing by default,
-   the pipeline drops the column for you whatever you think of it. Below
-   that cut a missing value is fatal another way: `INIT` keeps the column,
-   then refuses to build, because training features must be complete
-   (`ISA:INIT:incompleteData`, which names the instances), and an infinite
-   value does the same. Fill the gaps, or redefine the feature so every
-   instance has a value. A near-constant column is a warning, not a
+1. **Degeneracy.** Drop a constant column — it carries no information. A
+   missing value costs an instance, not a column: `INIT` never drops a
+   feature. It removes every instance with a gap in a feature or an outcome,
+   and stops instead (`ISA:INIT:incompleteData`) if more than
+   `opts.prelim.nanThreshold` of the instances would go, 5% by default. So a
+   candidate missing on more than that stops the build by itself, and several
+   that are each under it can stop it together; `evaluate` reports the
+   combined share and how many instances each candidate accounts for. Under
+   the limit the build runs without those instances, and if they come mostly
+   from one source, that changes the benchmark, not only its size. An
+   infinite value stops the build outright (`ISA:INIT:nonFiniteData`). Fill
+   the gaps, or redefine the feature so every instance has a value. A
+   near-constant column is a warning, not a
    rejection: a feature that is 1 on exactly the instances one algorithm
    handles and 0 elsewhere is near-constant and perfect. Usually what the
    imbalance costs is sample size, since the correlation rests on the

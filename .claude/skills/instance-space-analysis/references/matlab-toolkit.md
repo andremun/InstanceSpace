@@ -91,7 +91,7 @@ or just `startup` with the repo root as the current folder).
 {
   "general":  {"seed": 42, "verbose": true, "parallel": false, "ncores": 18},
   "perf":     {"MaxPerf": false, "AbsPerf": false, "epsilon": 0.05, "betaThreshold": 0.55},
-  "prelim":   {"iqrMultiplier": 5, "nanThreshold": 0.20},
+  "prelim":   {"iqrMultiplier": 5, "nanThreshold": 0.05},
   "auto":     {"preproc": true},
   "bound":    {"flag": true},
   "norm":     {"flag": true},

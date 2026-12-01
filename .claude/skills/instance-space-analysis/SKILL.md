@@ -111,9 +111,12 @@ normalise the meta-data.
   do not let it be an unexamined default; state and justify it the way
   you would a p-value threshold.
 - Bounding: each feature clipped to median +/- `opts.prelim.iqrMultiplier`
-  (default 5) times the IQR (robust to outliers by construction). A
-  feature with more than `opts.prelim.nanThreshold` (default 0.20)
-  fraction of missing values is dropped entirely before bounding.
+  (default 5) times the IQR (robust to outliers by construction).
+- Missing values (INIT, before bounding): features and algorithms are
+  never dropped. Instances with a missing value are removed and named,
+  up to `opts.prelim.nanThreshold` (default 0.05) of the file; above
+  that INIT stops with `ISA:INIT:incompleteData`. The researcher owns
+  data completeness.
 - Normalisation: one-parameter Box-Cox (lambda fit by maximum
   log-likelihood) then z-score, applied to both features and
   performance.

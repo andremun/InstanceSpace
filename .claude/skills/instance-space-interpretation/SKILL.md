@@ -669,9 +669,16 @@ would be replacing — and ask whether a rule reproduces them, with Step
 7's feature and location claims as the obvious candidates: thresholds on
 named features, or boundaries drawn on the picture. An export gives
 `selection0` instead, in `portfolio_svm.csv`, but `selection1` rebuilds
-from it exactly: fill every blank with the algorithm good on the largest
-share of instances, which is the highest-mean column of
-`algorithm_bin.csv`. That is what the toolkit itself does.
+from it exactly: fill every blank with the toolkit's fallback, the
+algorithm good on the largest share of the *training* instances. For a
+training export, that is the highest-mean column of its own
+`algorithm_bin.csv`. For an `explore()` export it is not the
+`algorithm_bin.csv` beside it, which holds the test labels: it is the
+trained model's `model.pythia.defaultAlgorithm`, the highest-mean column
+of the training `algorithm_bin.csv`. An `explore()` export from v0.9.1 or
+earlier is the exception: those versions did fill from the test labels.
+The result of `explore()` itself carries `selection1` already
+(`obj.getResults(idx).pythia.selection1`).
 
 It does not have to fit in one line, and with several algorithms and
 several features it rarely will. The test is whether someone could apply

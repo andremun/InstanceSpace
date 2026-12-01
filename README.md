@@ -169,6 +169,8 @@ This repository ships a [Claude Code](https://claude.com/claude-code) skill at `
 
 **This skill only documents the MATLAB toolkit in this repository** — it does not cover MATILDA's web interface or the Python `pyInstanceSpace`/`matilda` package, whose options and code details differ from what's described here. The general methodology reference (six-space framework, reading footprints, when to augment vs. stop) is not toolkit-specific and may still help interpret results produced by those other tools, but any option name, file format, or code-behaviour detail should be verified against the tool actually in use.
 
+Six further skills in `.claude/skills/` cover the steps around a build: `feature-proposal` proposes new instance features and audits an existing set, `feature-recovery` works out what an existing feature column measures and reproduces it, `performance-thresholds` chooses and justifies the good-performance threshold, `instance-space-interpretation` reads a built space and writes it up, `instance-space-improvement` decides what to change about a built space, and `instance-generation` produces new instances at targets chosen in it. Each is a `SKILL.md` with optional `references/` and `scripts/`; the scripts are MATLAB functions that also run in GNU Octave.
+
 ## Contact
 
 If you have any suggestions or ideas (e.g. for new features), or if you encounter any problems while running the code, please use the [issue tracker](https://github.com/andremun/InstanceSpace/issues) or contact us through MATILDA's [Queries and Feedback](http://matilda.unimelb.edu.au/matilda/contact-us) page. See [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request, and [`SECURITY.md`](SECURITY.md) to report a suspected vulnerability privately.

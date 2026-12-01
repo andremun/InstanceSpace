@@ -136,10 +136,11 @@ if any(isinf(perfRaw(:)))
         strjoin(algos(any(isinf(perfRaw), 1)), ', '));
 end
 cInf = any(isinf(featRaw), 1);
-cMiss = mean(isnan(featRaw), 1);
+% Counted, not averaged: Octave's mean fails on the empty existing set.
+cMiss = sum(isnan(featRaw), 1) / n;
 cOver = ~cInf & cMiss > thr;
 eInf = any(isinf(existRaw), 1);
-eOver = ~eInf & mean(isnan(existRaw), 1) > thr;
+eOver = ~eInf & sum(isnan(existRaw), 1) / n > thr;
 eOut = eInf | eOver;
 inSet = ~(cInf | cOver);
 badY = any(isnan(perfRaw), 2);

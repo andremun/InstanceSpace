@@ -701,10 +701,13 @@ for i = 2:numel(lines)
     f(end + 1:numel(header)) = {''};
     cells(i - 1, :) = f(1:numel(header));
 end
+% A line of nothing but delimiters, as spreadsheets export below the data, has
+% no id to look up; skip it.
+cells = cells(~all(cellfun(@(c) isempty(strtrim(c)), cells), 2), :);
 end
 
 function f = splitLine(line, delim)
-% Split one CSV line, honouring double-quoted fields.
+% splitLine  Split one CSV line, honouring double-quoted fields.
 if ~any(line == '"')
     f = strsplit(line, delim, 'CollapseDelimiters', false);
     return;

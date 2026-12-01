@@ -776,6 +776,9 @@ for i = 2:numel(lines)
     f(end + 1:numel(names)) = {''};
     cells(i - 1, :) = f(1:numel(names));
 end
+% A line of nothing but delimiters, as spreadsheets export below the data, is
+% not an instance. readtable skips it, and so does INIT; skip it here too.
+cells = cells(~all(cellfun(@(c) isempty(strtrim(c)), cells), 2), :);
 cols = cell(1, numel(names));
 for k = 1:numel(names)
     s = strtrim(cells(:, k));

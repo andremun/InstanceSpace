@@ -81,10 +81,16 @@ about the algorithms.
   which parameter ranges, which real-world collection.
 - **The console log from the build run.** Several things are printed and
   never saved: the percentage of instances where several algorithms tied
-  for best and the tie was broken at random, features dropped for having
-  too many missing values, a warning that the feature clustering was
-  poor, and a warning that the outer boundary fell back to a simpler
-  calculation. Each changes how much weight a result deserves.
+  for best and the tie was broken at random, a warning that the feature
+  clustering was poor, and a warning that the outer boundary fell back to
+  a simpler calculation. Each changes how much weight a result deserves.
+  The log also names any instances removed for missing values
+  (`ISA:INIT:incompleteInstances`). A model built since v0.9.2 keeps that
+  list too: the rows of `metadata.csv` missing from `model.init.rows`.
+  Check whether they come mostly from one source; if they do, the space
+  describes a different benchmark from the one the user gave it. A model
+  built with v0.9.2 or earlier removed features instead, and its log names
+  the features dropped for having too many missing values.
 - **What the algorithms are, and how they relate.** Two variants of one
   solver sharing a region is expected. Two unrelated methods sharing one
   is a finding. Also ask whether they were tuned or run at defaults — an

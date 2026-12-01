@@ -214,13 +214,12 @@ you compare against is what you actually thought beforehand.
 ## 4. Check them against the data
 
 `scripts/threshold_sweep.m` is a MATLAB function that also runs in GNU
-Octave, with the datatypes package loaded as the toolkit itself needs. It
-reads a standard ISA `metadata.csv`, takes its `Source` and `algo_*`
-columns, and copies PRELIM's labelling code — NaN handling, the zero-score
-`eps` substitution and all — so what it reports is what PRELIM will
-actually produce. On six MATILDA problem datasets its labels match the
-toolkit's own `PRELIM` in every cell, at 202 candidate thresholds, in
-MATLAB R2026a and in Octave 11.3.
+Octave, with the datatypes package loaded as the toolkit itself needs, and
+it needs the toolkit on the path. It reads a standard ISA `metadata.csv`,
+takes its `Source` and `algo_*` columns, and labels them by calling the
+toolkit's own `PRELIM`, so what it reports is what a build will produce —
+NaN handling, the zero-score `eps` substitution and all. Values PRELIM
+refuses get no labels: the report stops after the data blocks.
 
 ```matlab
 % absolute: values are in the metric's own units (here, seconds)

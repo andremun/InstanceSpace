@@ -30,16 +30,14 @@ function varargout = threshold_sweep(csvPath, varargin)
 %     labels        cell array, the Ybin matrix for each candidate
 %     uniqueByAlgo  cell array, each algorithm's unique-good share per candidate
 %
-%   The labelling is a deliberate copy of core/PRELIM.m lines 89-120 rather
-%   than an improvement on it: the job is to predict what PRELIM will
-%   produce, quirks included, so a cleaner reimplementation would be a worse
-%   tool. Verify with:
+%   The labels come from the toolkit's own PRELIM, called with
+%   pre-processing off, so they are the labels a build would use. Values
+%   PRELIM refuses (negative or infinite) get no labels: the report stops
+%   after the data blocks.
 %
-%     [~, ~, out] = PRELIM(X, Y, opts);
-%     isequal(r.labels{k}, out.Ybin)
-%
-%   Runs in MATLAB and in GNU Octave. Octave needs the datatypes package
-%   loaded for the result tables, as the toolkit itself does.
+%   Runs in MATLAB and in GNU Octave, with the toolkit on the path: it calls
+%   PRELIM and ISAdefaults. Octave needs the datatypes package loaded for the
+%   result tables, as the toolkit itself does.
 %
 %   Companion function for the performance-thresholds skill.
 %
@@ -215,6 +213,35 @@ end
 perAlgo = table(algoLabels(:), amin, amax, amed, mean(isnan(Y), 1)', amax - amin, ...
     'VariableNames', {'algorithm', 'min', 'max', 'median', 'nanFrac', 'range'});
 
+r = struct();
+r.data = data;
+r.perAlgo = perAlgo;
+r.opts = struct('MaxPerf', maxPerf, 'AbsPerf', absPerf, ...
+    'PlateauTol', o.PlateauTol, 'GridPoints', o.GridPoints);
+% PRELIM refuses these values, so there are no labels to report.
+if nInvalid > 0
+    r.sweep = table();
+    r.curve = table();
+    r.labels = {};
+    r.uniqueByAlgo = {};
+    if o.Print
+        printReport(r);
+    end
+    if nargout > 0
+        varargout{1} = r;
+    end
+    return;
+end
+
+% Every label below comes from PRELIM itself. Its tie-break draws from the
+% global random stream, so leave that stream as the caller had it.
+defaults = ISAdefaults(struct());
+prelimOpts = struct('MaxPerf', maxPerf, 'AbsPerf', absPerf, 'epsilon', 0, ...
+    'betaThreshold', defaults.perf.betaThreshold, 'auto', false, 'bound', false, ...
+    'norm', false);
+prevRng = rng;
+restoreRng = onCleanup(@() rng(prevRng)); %#ok<NASGU> restores on return
+
 % Dense good-rate curve, computed independently of the reported rungs so
 % plateau width and local slope are not limited by a coarse ladder.
 if absPerf
@@ -231,7 +258,7 @@ else
 end
 gRate = zeros(size(grid));
 for g = 1:numel(grid)
-    lab = binarise(Y, maxPerf, absPerf, grid(g));
+    lab = binarise(Y, prelimOpts, grid(g));
     gRate(g) = mean(lab(:));
 end
 curve = table(grid(:), gRate(:), 'VariableNames', {'epsilon', 'goodRate'});
@@ -278,7 +305,7 @@ cols = struct('epsilon', rungs(:), 'goodRate', nan(nr, 1), 'algoRateMin', nan(nr
 
 for ri = 1:nr
     e = rungs(ri);
-    lab = binarise(Y, maxPerf, absPerf, e);
+    lab = binarise(Y, prelimOpts, e);
     allLabels{ri} = lab;
     goodRate = mean(lab(:));
     algoRate = mean(lab, 1);
@@ -358,13 +385,8 @@ for k = 1:numel(names)
     sweep.(names{k}) = cols.(names{k});
 end
 
-r = struct();
-r.data = data;
-r.perAlgo = perAlgo;
 r.sweep = sweep;
 r.curve = curve;
-r.opts = struct('MaxPerf', maxPerf, 'AbsPerf', absPerf, ...
-    'PlateauTol', o.PlateauTol, 'GridPoints', o.GridPoints);
 r.labels = allLabels;
 r.uniqueByAlgo = uniqByAlgo;
 
@@ -377,7 +399,7 @@ end
 end
 
 % =========================================================================
-% Core labelling -- a deliberate copy of core/PRELIM.m lines 89-120
+% Labelling
 % =========================================================================
 function ybest = bestPerInstance(Y, maxPerf)
 % bestPerInstance  Per-instance best score, matching PRELIM's NaN handling.
@@ -391,33 +413,16 @@ else
 end
 end
 
-function Ybin = binarise(Y, maxPerf, absPerf, epsilon)
-% binarise  Good/bad labels, replicating core/PRELIM.m exactly.
-%   The relative branch labels from Y with its zeros replaced by eps and its
-%   NaNs left in place, divided by the eps-substituted best, as PRELIM does.
-if maxPerf
-    Yaux = Y;
-    Yaux(isnan(Yaux)) = -Inf;
-    Ybest = max(Yaux, [], 2);
-    if absPerf
-        Ybin = Yaux >= epsilon;
-    else
-        Ybest(Ybest == 0) = eps;
-        Y(Y == 0) = eps;
-        Ybin = (1 - bsxfun(@rdivide, Y, Ybest)) <= epsilon;
-    end
-else
-    Yaux = Y;
-    Yaux(isnan(Yaux)) = Inf;
-    Ybest = min(Yaux, [], 2);
-    if absPerf
-        Ybin = Yaux <= epsilon;
-    else
-        Ybest(Ybest == 0) = eps;
-        Y(Y == 0) = eps;
-        Ybin = (bsxfun(@rdivide, Y, Ybest) - 1) <= epsilon;
-    end
+function Ybin = binarise(Y, prelimOpts, epsilon)
+% binarise  Good/bad labels from PRELIM itself, its log output captured.
+prelimOpts.epsilon = epsilon;
+X = zeros(size(Y, 1), 1);  % PRELIM labels from Y alone with pre-processing off
+[~, out] = evalcPrelim(X, Y, prelimOpts);
+Ybin = out.Ybin;
 end
+
+function [txt, out] = evalcPrelim(X, Y, opts) %#ok<INUSD,STOUT> used inside evalc
+txt = evalc('[~, ~, out] = PRELIM(X, Y, opts);');
 end
 
 % =========================================================================
@@ -636,6 +641,11 @@ for k = 1:numel(keys)
 end
 fprintf('\n== per algorithm ==\n');
 printTable(r.perAlgo, @(x) sprintf('%.4g', x));
+if isempty(r.sweep)
+    fprintf(['\n== no labels ==\n  PRELIM refuses negative or infinite performance ' ...
+        'values, so there is nothing to label. See the warning above.\n']);
+    return;
+end
 % Two blocks rather than one, both keyed by epsilon so rows still line up
 % across them. Every r.sweep column the skill's references name as a
 % diagnostic has to be visible here, and all of them on one line is 200

@@ -371,10 +371,14 @@ so both land as a zero. The raw performance (`model.data.Y`,
 `algorithm_raw.csv`) is where absent entries show.
 
 If any performance values are missing, check the denominator of that
-proportion. Before v0.9.2 the toolkit counted a missing value as *not
-good*, which lowers the rate of every algorithm that has any. From
-v0.9.2 it divides by the observed instances only. Recompute over the
-observed instances whenever the performance data is incomplete.
+proportion. In the training data that happens only in a model built
+before v0.9.2: from v0.9.2 a build stops on a missing training outcome,
+and the current toolkit removes the instance instead, so the training
+data a model keeps is complete. Test data passed to `explore` can still
+have missing outcomes. Before v0.9.2 the toolkit counted a missing value
+as *not good*, which lowers the rate of every algorithm that has any.
+From v0.9.2 it divides by the observed instances only. Recompute over
+the observed instances whenever the performance data is incomplete.
 
 This is the baseline for everything that follows. An algorithm good on
 most instances is *expected* to cover much of the picture; a region of

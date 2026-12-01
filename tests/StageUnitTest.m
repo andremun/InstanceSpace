@@ -167,6 +167,23 @@ classdef StageUnitTest < matlab.unittest.TestCase
             testCase.verifyError(@() SIFTED(X(:,1), Y, Ybin, labels(1), opts), 'ISA:SIFTED:tooFewFeatures');
         end
 
+        function testSiftedRejectsIncompleteFeatures(testCase)
+            % #69: k-means ignored a feature with a missing value, so it
+            % was silently left out of selection. Fail as INIT/PILOT do.
+            [X, Y] = syntheticMetadata(30, 5, 2);
+            Ybin = Y > median(Y(:));
+            labels = {'a', 'b', 'c', 'd', 'e'};
+            opts = testCase.Defaults.sifted;
+            X(4, 2) = NaN;
+            X(7, 5) = Inf;
+            testCase.verifyError(@() SIFTED(X, Y, Ybin, labels, opts), 'ISA:SIFTED:incompleteData');
+            try
+                SIFTED(X, Y, Ybin, labels, opts);
+            catch err
+                testCase.verifySubstring(err.message, 'features: b, e.');
+            end
+        end
+
         function testSiftedKeepsFewFeatures(testCase)
             % Three or fewer features skip selection entirely.
             [X, Y] = syntheticMetadata(30, 3, 2);

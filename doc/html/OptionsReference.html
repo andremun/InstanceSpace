@@ -153,8 +153,8 @@ obj = InstanceSpace(rootdir, opts);</code></pre></div>
 <td>Features are bounded to <code>median ± iqrMultiplier*IQR</code>.</td>
 </tr>
 <tr id="opts-prelim-nanthreshold"><td><code>nanThreshold</code></td>
-<td><code>0.20</code></td>
-<td>A feature with at least this fraction of missing values is removed.</td>
+<td><code>0.05</code></td>
+<td>Largest fraction of instances that <a class="code-link" href="INIT.html"><code>INIT</code></a> may remove because they have missing values. Above it, <a class="code-link" href="INIT.html"><code>INIT</code></a> stops with an error. <code>0</code> accepts no missing values.</td>
 </tr>
 </tbody>
 </table></section>
@@ -238,7 +238,7 @@ obj = InstanceSpace(rootdir, opts);</code></pre></div>
 </tr>
 <tr id="opts-selvars-fileidx"><td><code>fileidx</code></td>
 <td><code>''</code></td>
-<td>CSV file with one column of instance indices (row numbers of <code>metadata.csv</code>).</td>
+<td>CSV file with one column of instance indices (row numbers of <code>metadata.csv</code>). Listing a row that <a class="code-link" href="INIT.html"><code>INIT</code></a> removed for missing values raises <code>ISA:InstanceSpace:removedIndices</code>.</td>
 </tr>
 <tr id="opts-selvars-densityflag"><td><code>densityflag</code></td>
 <td><code>false</code></td>

@@ -54,7 +54,7 @@ if isfield(out, 'Ksuggested'), disp(out.Ksuggested), end
 
 *numeric matrix*
 
-Preprocessed features, one row per instance.
+Preprocessed features, one row per instance. Every value must be finite. A missing or non-finite value raises `ISA:SIFTED:incompleteData`, which names the affected features. In a build, `INIT` removes incomplete instances or stops before SIFTED runs, so `X` is complete.
 
 ### `Y` — Performance matrix
 
@@ -154,6 +154,10 @@ Present only when the silhouette value for `opts.K` is below 0.5.
 Octave runs serial correlation clustering and CV/KNN fitness with bounded integer search. Small search spaces are enumerated; larger ones use a serial GA. The backend and fitness are recorded in search, with cvpartition retaining the folds. Octave uses batch k-means updates; MATLAB retains its online phase and native GA.
 
 ## Version History
+
+### Unreleased — Incomplete features rejected
+
+A direct call with a missing or non-finite feature value raises `ISA:SIFTED:incompleteData`. Previously, k-means ignored such a feature, so the feature was silently left out of selection. Builds are unaffected, because `INIT` removes incomplete instances or stops before SIFTED runs.
 
 ### v0.9.2 — Diagnostics, cache handling and Octave support
 

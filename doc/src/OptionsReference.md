@@ -45,7 +45,7 @@ Data preparation. Used by `INIT` and `PRELIM`.
 | Field | Default | Description |
 |---|---|---|
 | `iqrMultiplier` | `5` | Features are bounded to `median ± iqrMultiplier*IQR`. |
-| `nanThreshold` | `0.20` | A feature with at least this fraction of missing values is removed. |
+| `nanThreshold` | `0.05` | Largest fraction of instances that `INIT` may remove because they have missing values. Above it, `INIT` stops with an error. `0` accepts no missing values. |
 
 ## opts.auto
 
@@ -82,7 +82,7 @@ Which features, algorithms and instances to use. Used by `INIT`, `InstanceSpace`
 | `smallscaleflag` | `false` | Build from a random fraction of the instances. Useful to try settings on a large dataset. |
 | `smallscale` | `0.30` | Fraction of instances kept when `smallscaleflag` is `true`. |
 | `fileidxflag` | `false` | Build from the instances listed in the file `fileidx`. |
-| `fileidx` | `''` | CSV file with one column of instance indices (row numbers of `metadata.csv`). |
+| `fileidx` | `''` | CSV file with one column of instance indices (row numbers of `metadata.csv`). Listing a row that `INIT` removed for missing values raises `ISA:InstanceSpace:removedIndices`. |
 | `densityflag` | `false` | Remove near-duplicate instances with `FILTER`. |
 | `mindistance` | `0.10` | `FILTER` distance threshold in feature space. |
 | `type` | `'Ftr&Good'` | `FILTER` removal condition: `'Ftr'`, `'Ftr&AP'`, `'Ftr&Good'` or `'Ftr&AP&Good'`. |

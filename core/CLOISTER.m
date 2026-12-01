@@ -64,12 +64,10 @@ nfeats = size(X,2);
 [rho,pval] = isacompat.pearsonColumns(X);
 rho = rho.*(pval<opts.pval);
 
-% omitnan: a feature column can still carry sparse NaNs here (buildIS only
-% drops instances where every feature is NaN, and features whose NaN
-% fraction exceeds opts.prelim.nanThreshold -- a column under that
-% threshold keeps its remaining NaN entries through PRELIM/SIFTED/PILOT).
-% Without omitnan, min/max would return NaN for that column and propagate
-% through Xedge/Zedge into convhull, which errors on NaN input.
+% In a build, X is complete here: INIT removes incomplete instances, up
+% to opts.prelim.nanThreshold of them, or stops (ISA:INIT:incompleteData).
+% columnExtrema omits NaN, so a standalone call with sparse missing values
+% still gets finite bounds.
 if nargin < 4, Xmean = zeros(1, size(X,2)); end
 [lowerBound, upperBound] = isacompat.columnExtrema(X);
 Xbnds = [lowerBound; upperBound];

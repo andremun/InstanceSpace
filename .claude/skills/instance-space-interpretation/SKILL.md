@@ -197,12 +197,14 @@ rejected attempts.
 
 **The `svm` in those names is a default, not a guarantee.** PYTHIA writes
 `distribution_svm_portfolio.png`, `algorithm_svm.csv` and
-`portfolio_svm.csv` under those names whatever classifier it trained.
-Read them at face value — assume an SVM — unless
-something that records the run says otherwise: `model.pythia.summary`
-(Step 8), `options.json`, or the build log. Those override the
-filenames. With only the exported CSVs and PNGs there is nothing to
-override them, so treat the SVM as an assumption.
+`portfolio_svm.csv` under those names whatever classifier it trained,
+and the default classifier is k-nearest-neighbour, not an SVM. Never infer
+the classifier from the filenames. Read it from something that records
+the run: `model.pythia.summary` (Step 8), `options.json`
+(`pythia.classifier`), or the build log. With only the exported files,
+read the column headers of `classifier_table.csv`, which is the same
+summary and keeps the classifier's hyperparameter columns. If none of
+these identifies it, report the classifier as unknown.
 
 **Do not build claims on the best-algorithm outputs.** PRELIM breaks a
 tie for best algorithm by picking one of the tied algorithms at random,
@@ -290,8 +292,11 @@ good/bad label for every instance against every algorithm. Count from
 that matrix for exact numerators and denominators, or for any breakdown
 the summary table does not carry. It cannot separate a missing run from a
 bad one: PRELIM substitutes ±Inf for a missing value before thresholding,
-so both land as a zero. The raw performance (`model.data.Y`,
-`algorithm_raw.csv`) is where absent entries show.
+so both land as a zero. The raw performance (`model.data.Yraw`,
+`algorithm_raw.csv`) is where absent entries show. `model.data.Y` is
+the processed matrix: the gap from the best algorithm under a relative
+threshold, and Box-Cox'd and z-scored when normalisation is on, so do not
+use it for raw-unit comparisons.
 
 If any performance values are missing, check the denominator of that
 proportion. In the training data that happens only in a model built
@@ -376,9 +381,14 @@ Three cautions, all of which belong in the write-up:
 Also worth reading here: `model.pilot.C` links position in the picture
 to algorithm performance, which gives each algorithm a rough direction
 of improvement. Treat it as a cross-check on Step 6 rather than as the
-primary evidence, and note that performance is converted to a shortfall
-from the best algorithm before this is fitted, so its directions point
-the opposite way to raw performance.
+primary evidence, and read its sign against how the run processed
+performance, from `model.opts.perf`. Under a relative threshold, PRELIM
+converts performance to a gap from the best algorithm before this is
+fitted, so a larger value is always worse. That reverses raw performance
+when maximising (`MaxPerf` true), and keeps its direction when
+minimising. Under an absolute threshold there is no conversion, and the
+direction is raw performance's own: larger is better only when
+maximising. Normalisation (Box-Cox and z-score) keeps the order.
 
 ---
 
@@ -573,8 +583,8 @@ per algorithm from `binary_classifier_<algo>.png` — with a few brief
 comments on where each is expected to do well. Then give the statistics
 behind them: accuracy, precision and recall per algorithm
 (`model.pythia.accuracy`, `.precision`, `.recall`). These three are
-cross-validated, unlike everything else the step reports, so they are the
-closest thing here to an out-of-sample estimate.
+cross-validated, as is the training summary's Selector row (below), so
+those are the out-of-sample figures here.
 
 **Which classifier these are.** Selectable, and defaulted to
 k-nearest-neighbour in recent versions, so "the selector" is not always an
@@ -598,9 +608,13 @@ outputs:
 - `selection1` — the *operational* output. Always names something,
   falling back to the algorithm most often good across the training set.
 
-The summary table's `Probability_of_good` for the Selector row uses
-`selection1`, so it is an always-picks figure and compares fairly against
-always running one algorithm, or against any rule that always chooses.
+The training summary's `Probability_of_good` for the Selector row uses
+the cross-validated picks, `model.pythia.selection1CV`, not the
+final-model `selection1`: each instance is scored by models that did not
+see it. It is an always-picks figure and compares fairly against always
+running one algorithm, or against any rule that always chooses, provided
+that rule is scored out of sample too. In an `explore()` summary the row
+scores the held-out test instances instead.
 Its denominator is every instance, the fallback's hits and misses
 included. So do not put it beside the abstention rate without saying
 which is which: side by side, the two read as though the score had been
@@ -685,12 +699,15 @@ several features it rarely will. The test is whether someone could apply
 it by hand: a condition or two per algorithm is still a rule, while a tree
 with a leaf for every region is a second model and gains you nothing.
 Report how often the rule and the selector agree, and score the rule the
-same way you scored everything else. A rule fitted to these instances and
-scored on them is an in-sample fit — but so is the selector's own success
-rate, which comes from the final models predicting the data they were
-trained on, so the two are comparable as they stand. Say that, rather
-than cross-validating one side of it. An out-of-sample answer needs
-held-out instances.
+same way you scored the selector. The training summary's Selector row is
+cross-validated (`selection1CV`), so cross-validate the rule too — fit it
+on the training folds and score it on the held-out fold — before putting
+the two side by side. Comparing a rule fitted and scored on the same
+instances with that figure mixes an in-sample fit with an out-of-sample
+estimate. If you want an in-sample comparison instead, score both in
+sample: the rule on the instances it was fitted to, and the selector from
+the final-model `selection1`. For error analysis on training instances,
+use `selection0CV`/`selection1CV`, which match the summary.
 
 A selector a simple rule reproduces *is* that rule, and the rule is the
 more useful thing to hand over: someone can state it, check it and act on

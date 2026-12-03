@@ -78,9 +78,13 @@ falsifiable prediction, and the first thing to check if the instances get
 made. A list of empty coordinates is not a recommendation.
 
 **Screen the gaps against the boundary, in the one direction it is good
-for.** A gap outside the boundary needs some feature to take a value
-beyond anything yet observed, which is enough to drop it from the
-ranking. A gap inside tells you nothing: the boundary comes from the
+for.** Screen against the full-range boundary, `model.cloist.Zedge`, not
+the correlation-pruned `Zecorr` used above for coverage. A gap outside
+`Zedge` needs some feature to take a value beyond anything yet observed,
+which is enough to drop it from the ranking. A gap outside `Zecorr` but
+inside `Zedge` only breaks an observed pairwise correlation, which new
+instances may well do, so leave it unresolved rather than drop it. A gap
+inside tells you nothing: the boundary comes from the
 feature ranges and the *pairwise* correlations, so it routinely marks
 impossible regions reachable. The screen eliminates and never admits,
 and above the feature cap it is not worth running: the boundary is then
@@ -110,9 +114,15 @@ settle.
   existing benchmarks very far", while sampling the two-dimensional
   space over bounds deliberately wider than the observed ones is what
   reached the edges. If the aim is to extend the space, aim past the
-  current hull — and expect those instances to need a rebuilt space
-  before they can be seen where they really are, since the stored model
-  clips anything beyond the feature ranges it was fitted on.
+  current hull — and expect some of those instances to need a rebuilt
+  space before they can be seen where they really are. With bounding on
+  (`opts.auto.preproc` and `opts.bound.flag`), the stored model clips each
+  feature to its fitted bounds, `model.prelim.lobound` and `.hibound`
+  (median ± `opts.prelim.iqrMultiplier` × IQR). Those bounds can lie beyond
+  the observed range, so a value past the observed maximum but inside them
+  projects faithfully; a value past them lands on the bound. Check the
+  target's feature values against those fields, not against the observed
+  ranges.
 - **Several, not one.** A single point buys one instance and no way to
   tell a reachable neighbourhood from a lucky hit. Spread them across
   the region, far enough apart to be distinguishable in the projection.
@@ -155,12 +165,16 @@ close and mean different things: `opts.sifted.rho` is the threshold,
   effect that missed the significance cut because the instance set was
   small.
 - **A feature the clustering stage dropped** cleared the filter first,
-  then lost to another feature in its own cluster. The search keeps one
-  feature per cluster and scores them on how well they predict the
-  good/bad labels, by k-nearest-neighbour accuracy
-  (`core/SIFTED.m`, `costfcn` and the GA), so the survivor predicts at
-  least as well. That is redundancy, not irrelevance: the set is bigger
-  than it needs to be rather than missing something. To tell this case
+  then lost to another feature in its own cluster. The genetic search
+  keeps one feature per cluster, and scores whole combinations, not single
+  features: each candidate set is projected and scored on how well a
+  k-nearest-neighbour model predicts the good/bad labels there
+  (`core/SIFTED.m`, `costfcn` and the GA). So a dropped feature lost as
+  part of a set; that does not show it predicts worse than its cluster's
+  survivor, or that it adds nothing. Most often this is redundancy, but
+  check it before recommending the feature's removal or treating it as
+  irrelevant: compare the dropped feature with the survivor directly, for
+  example by swapping it into the selected set and rebuilding. To tell this case
   from the one above, read the dropped feature's row of
   `model.sifted.rho` against the run's own `opts.sifted.rho`.
 

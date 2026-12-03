@@ -38,9 +38,14 @@ wait for the reply, then get on with it using whatever you have.
 
 **Required**
 
-- **The built model** — `model.mat`, or the output CSVs together with the
-  projection matrix. The projection, the stored preprocessing
-  parameters and the boundary all come from here.
+- **The built model** — `model.mat`. The projection, the stored
+  preprocessing parameters and the boundary all come from here. The
+  output CSVs and the projection matrix are not enough on their own: they
+  carry no fitted PRELIM parameters (`model.prelim`: the bounds,
+  `lambdaX`, `muX`, `sigmaX`, the shifts) and no PLS centring
+  (`model.pilot.Xmean`), so a search working from them has to refit or
+  guess the preprocessing and cannot place new instances in the stored
+  space. Without `model.mat`, ask for those fitted values.
 - **The targets, and what they specify.** From
   `instance-space-improvement`'s ranked gaps, or from the user. Two
   things have to come with them, since this skill does not decide them:
@@ -182,8 +187,9 @@ to hit a feature value needs it, because there you are aiming one
 feature at a number rather than measuring a distance. The projection is
 linear, so the smallest of the feature vectors that project onto a
 target `z` is `x = Xmean + A' (A A')^-1 z`, in processed units. `Xmean`
-is `model.pilot.Xmean`, present only for the analytic projection and
-zeros otherwise — the forward projection is `Z = (X - Xmean)*A'`
+is `model.pilot.Xmean` whenever the model has that field — PILOT stores it
+for the PLS projection — and zeros when it is absent, as for the analytic
+and numerical projections. The forward projection is `Z = (X - Xmean)*A'`
 (`InstanceSpace.m`, `evaluateTestSet`, `(out.data.X-Xmean)`), and dropping the shift puts the target in the
 wrong place on a model that has one. Verify the projection reproduces
 the stored coordinates before inverting anything; if it does not, the

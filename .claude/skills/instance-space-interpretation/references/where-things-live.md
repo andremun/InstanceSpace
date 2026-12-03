@@ -26,7 +26,7 @@ reading them, under the same heading; this file only says where they are.
 | Per-algorithm and Selector/Oracle table | `model.pythia.summary` | `classifier_table.csv` |
 | Selector accuracy, precision, recall | `model.pythia.accuracy` / `.precision` / `.recall` | the `CV_model_*` columns of `classifier_table.csv` |
 | Per-algorithm predicted-good labels | `model.pythia.Yhat` | `algorithm_svm.csv` |
-| Selector's pick per instance | `model.pythia.selection0` (blank when unsure), `.selection1` (always picks) | `portfolio_svm.csv` gives `selection0`; rebuild `selection1` by filling its blanks with the training fallback, as Step 8 describes — for a training export, the highest-mean column of its own `algorithm_bin.csv` |
+| Selector's pick per instance | `model.pythia.selection0` (blank when unsure), `.selection1` (always picks), from the final models; `.selection0CV`/`.selection1CV`, the cross-validated picks the training summary scores | `portfolio_svm.csv` gives `selection0`; rebuild `selection1` by filling its blanks with the training fallback, as Step 8 describes — for a training export, the highest-mean column of its own `algorithm_bin.csv`. These are final-model picks, so in a training export they cannot reproduce the summary's cross-validated Selector row |
 | Footprint measurements | `model.trace.summary` | `footprint_performance.csv` |
 | Footprints per algorithm | `model.trace.good{i}`, `.best{i}` | `footprint_<algo>_good.csv` / `_best.csv` |
 | Region where few algorithms are good | `model.trace.hard` — at most `opts.perf.betaThreshold` of the portfolio, 55% by default, so not the all-fail region | — (`beta_easy.csv` gives the easy/hard split per instance) |

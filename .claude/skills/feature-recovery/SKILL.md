@@ -245,6 +245,12 @@ not — `0.699999988` is `float32(0.7)`, and no correct reimplementation in doub
 precision will land closer than about `1e-7` relative. Demanding the printed
 decimals there rejects the right answer.
 
+The opposite slip is a writer that trims trailing zeros, printing `0.40` as
+`0.4` and `0.00` as `0`. Read cell by cell, a `0` would then tolerate an error
+of half a unit. `verify` gives each cell at least the decimals the column's
+significant figures imply at its magnitude, capped at the column's largest
+decimal count, so a trimmed cell keeps its column's precision.
+
 These columns are downstream inputs to an instance space, where the projection is
 computed from standardised features: a deviation in the seventh significant digit
 cannot move an instance visibly. A *wrong definition* does, which is why `AFFINE`

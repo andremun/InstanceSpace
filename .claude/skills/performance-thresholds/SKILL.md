@@ -243,14 +243,15 @@ before you commit to one. Four of its fields settle things on their own:
 - `ybestZeroFrac` above 0.05 **kills relative mode**; PRELIM raises
   `ISA:PRELIM:manyZeroBest` at the same cut.
 - `nInvalid` above 0 **stops the build in either mode**: `INIT` stops on
-  an infinite value (`ISA:INIT:nonFiniteData`) and PRELIM on a negative
-  one (`ISA:PRELIM:invalidPerformance`), so make the metric finite and
-  nonnegative before choosing anything.
-- `nIncomplete` counts the instances with a missing outcome. `INIT`
-  removes each one, and stops the build instead if they and any instances
-  missing a feature value come to more than `opts.prelim.nanThreshold`, 5%
-  by default; `incompleteFrac` is the outcomes' share of that. The sweep
-  labels only the instances the build keeps. Its warning lists the removed
+  an infinite value anywhere in the file (`ISA:INIT:nonFiniteData`) and
+  PRELIM on a negative performance value in an instance it keeps
+  (`ISA:PRELIM:invalidPerformance`), so make the data finite and the
+  metric nonnegative before choosing anything.
+- `nIncomplete` counts the instances with a missing outcome or feature
+  value (`nMissingOutcome` of them miss an outcome). `INIT` removes each
+  one, and stops the build instead if `incompleteFrac` is more than
+  `opts.prelim.nanThreshold`, 5% by default. The sweep labels only the
+  instances the build keeps. Its warning lists the removed
   ones by source where the file has a source column; if most come from one,
   the benchmark the threshold is chosen on has changed.
 - `safeRungInterval` and `pointMassNeighbourBelow` give the range an

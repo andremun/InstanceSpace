@@ -353,6 +353,7 @@ if isInt
     return;
 end
 x = abs(str2double(s(:)));
+dec = effectiveDecimals(s(:), dec(:), x);
 rounded = 0.5 * 10 .^ -dec(:) * (1 + 1e-6);
 sci = isnan(dec(:));
 rounded(sci) = 1e-9 * max(1, x(sci));
@@ -360,6 +361,34 @@ rounded(sci) = 1e-9 * max(1, x(sci));
 % rounding bound collapses below one ulp. Never demand better than float
 % reproduction: recomputing reorders operations and moves the last bits.
 tol = max(rounded, 8 * eps * max(1, x));
+end
+
+function dec = effectiveDecimals(s, dec, x)
+% The decimals each cell really carries. A writer that trims trailing zeros
+% prints 0.40 as 0.4 and 0.00 as 0, so a cell's own digits understate its
+% precision, and a tolerance taken from them alone accepts a wrong value:
+% 0.49 passes against a cell printed as 0. A writer at fixed significant
+% figures prints fewer decimals at larger magnitudes, so a column-wide count
+% rejects the large rows. Take each cell's decimals as at least what the
+% column's significant figures imply at its magnitude, capped at the
+% column's largest decimal count; a zero takes that largest count.
+fixed = ~isnan(dec);
+if ~any(fixed), return; end
+maxDec = max(dec(fixed));
+sig = cellfun(@sigDigits, s);
+S = max(sig(fixed));
+implied = maxDec * ones(size(dec));
+nz = fixed & x > 0;
+implied(nz) = S - floor(log10(x(nz))) - 1;
+dec(fixed) = max(dec(fixed), min(maxDec, max(0, implied(fixed))));
+end
+
+function k = sigDigits(s)
+% Significant digits a fixed-point cell was printed with (0 for a zero).
+t = regexprep(strtrim(s), '^[+-]', '');
+t = strrep(t, '.', '');
+t = regexprep(t, '^0+', '');
+k = numel(t);
 end
 
 function t = loose(y)

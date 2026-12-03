@@ -21,17 +21,20 @@ computed from the per-instance best. Read it first:
 - `ybestZeroFrac` — fraction of instances whose best score is exactly
   zero. **Above 0.05 this kills relative mode**; PRELIM raises
   `ISA:PRELIM:manyZeroBest` at the same cut;
-- `nInvalid` — the number of negative or infinite values. **Above 0 the
-  build stops in either mode**: `INIT` stops on an infinite value
-  (`ISA:INIT:nonFiniteData`), PRELIM on a negative one
-  (`ISA:PRELIM:invalidPerformance`);
+- `nInvalid` — the number of infinite values anywhere in the file, plus
+  negative performance values in the instances the build keeps. **Above 0
+  the build stops in either mode**: `INIT` stops on an infinite value
+  before it removes anything (`ISA:INIT:nonFiniteData`), PRELIM on a
+  negative one (`ISA:PRELIM:invalidPerformance`). A negative value in an
+  instance `INIT` removes never reaches PRELIM, so it is not counted;
 - `nIncomplete` / `incompleteFrac` — the number and share of instances
-  with any outcome missing. `INIT` removes each one
+  with a missing outcome or feature value, and `nMissingOutcome` how many
+  of them miss an outcome. `INIT` removes each one
   (`ISA:INIT:incompleteInstances`), and **stops the build**
-  (`ISA:INIT:incompleteData`) if more than `opts.prelim.nanThreshold`, 5% by
-  default, of the instances would go, counting those missing a feature value
-  too. These two and the NaN fractions describe the file as read; every
-  other figure describes the instances that remain;
+  (`ISA:INIT:incompleteData`) if `incompleteFrac` is more than
+  `opts.prelim.nanThreshold`, 5% by default. These and the NaN fractions
+  describe the file as read; every other figure describes the instances
+  that remain;
 - `hasNegative`, `crossesZero` — whether any value is negative, and whether
   values sit on both sides of zero. Either already means `nInvalid` is
   above 0;

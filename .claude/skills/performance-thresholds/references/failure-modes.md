@@ -40,9 +40,9 @@ Classification error where the best classifier reaches exactly 0.0 is the
 common case.
 
 Negative values are a different matter: PRELIM rejects them in every mode
-(`ISA:PRELIM:invalidPerformance`), as `INIT` does infinite ones, so
-`nInvalid` above 0 means the metric has to be made finite and nonnegative
-before either mode will build.
+(`ISA:PRELIM:invalidPerformance`) in the instances `INIT` keeps, as `INIT`
+rejects infinite ones anywhere, so `nInvalid` above 0 means the data has to
+be made finite and the metric nonnegative before either mode will build.
 
 ## Censored metrics
 
@@ -118,10 +118,17 @@ instead. That is **not expressible with a scalar `epsilon`** — pass the
 excess matrix and use absolute mode:
 
 ```matlab
-D = Y - min(Y, [], 2);        % or max(...) when maximising
+D = Y - min(Y, [], 2);        % minimising: excess over the best
+% D = max(Y, [], 2) - Y;      % maximising: shortfall from the best
+opts.perf.MaxPerf = false;    % D is a gap from the best, so smaller is better
 opts.perf.AbsPerf = true;
 opts.perf.epsilon = k;
 ```
+
+Both forms are nonnegative, which PRELIM requires
+(`ISA:PRELIM:invalidPerformance`), and both put the best algorithm at 0. So
+`MaxPerf` is false in either case: `Y - max(Y)` would be negative, and keeping
+`MaxPerf` true would label the largest gaps as good.
 
 Write `D` into the `algo_` columns of `metadata.csv` before the build.
 

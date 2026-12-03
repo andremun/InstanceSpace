@@ -10,7 +10,10 @@ function varargout = threshold_sweep(csvPath, varargin)
 %                   'Epsilon', [1 10 60 600 3599])   % no output: prints the report
 %
 %   Reads a standard ISA metadata CSV and takes its algo_* columns, plus a
-%   Source column when one is present.
+%   Source column when one is present. Its feature_* columns are read only to
+%   find the instances INIT removes: a missing feature value removes an
+%   instance just as a missing outcome does, and an infinite one stops the
+%   build.
 %
 %   Options (name-value pairs):
 %     MaxPerf     true = higher is better (default false)
@@ -88,20 +91,22 @@ o = p.Results;
 maxPerf = logical(o.MaxPerf);
 absPerf = logical(o.AbsPerf);
 
-[Y, algoLabels, groups] = readAlgoColumns(char(o.csvPath));
+[Y, algoLabels, groups, Xf] = readAlgoColumns(char(o.csvPath));
 [nRows, nalgos] = size(Y);
 defaults = ISAdefaults(struct());
-% Values the build rejects outright, whatever the mode or epsilon. INIT stops
-% on an infinite value (ISA:INIT:nonFiniteData), and PRELIM refuses any
-% negative value (ISA:PRELIM:invalidPerformance).
-nInvalid = sum(Y(:) < 0 | isinf(Y(:)));
-% INIT removes every instance with a missing outcome, and stops instead
-% (ISA:INIT:incompleteData) if more than opts.prelim.nanThreshold of the
-% instances would go, counting those missing a feature value too
-% (core/INIT.m, `removeIncompleteInstances`). Count them on the file as read,
-% then go on with the instances the build keeps.
-missRow = any(isnan(Y), 2);
+% INIT removes every instance with a missing outcome or feature value, and
+% stops instead (ISA:INIT:incompleteData) if more than opts.prelim.nanThreshold
+% of the instances would go (core/INIT.m, `removeIncompleteInstances`). Count
+% them on the file as read, then go on with the instances the build keeps.
+missY = any(isnan(Y), 2);
+missRow = missY | any(isnan(Xf), 2);
 nIncomplete = sum(missRow);
+nMissingOutcome = sum(missY);
+% Values the build rejects outright, whatever the mode or epsilon. INIT stops
+% on an infinite value anywhere in the file (ISA:INIT:nonFiniteData) before it
+% removes anything. PRELIM refuses a negative value
+% (ISA:PRELIM:invalidPerformance), but only sees the instances INIT keeps.
+nInvalid = sum(isinf(Y(:))) + sum(isinf(Xf(:))) + sum(sum(Y(~missRow, :) < 0));
 incompleteFrac = nIncomplete / max(nRows, 1);
 nanFrac = mean(isnan(Y(:)));
 nanByAlgo = mean(isnan(Y), 1)';
@@ -170,6 +175,7 @@ data.globalMax = extremum(finite, @max);
 data.nanFrac = nanFrac;
 data.nInvalid = nInvalid;
 data.nIncomplete = nIncomplete;
+data.nMissingOutcome = nMissingOutcome;
 data.incompleteFrac = incompleteFrac;
 data.ybestZeroFrac = mean(ybest == 0);
 data.tieFrac = tieFrac;
@@ -213,12 +219,12 @@ if ~absPerf && data.ybestZeroFrac > ZERO_BEST_FRAC
         'on this data -- use AbsPerf = true.'], 100 * data.ybestZeroFrac);
 end
 if nInvalid > 0
-    warning('threshold_sweep:invalidPerformance', ['%d performance value(s) are ' ...
-        'negative or infinite, so the build will stop in every mode, and AbsPerf ' ...
-        'does not help: INIT stops on an infinite value (ISA:INIT:nonFiniteData), ' ...
-        'PRELIM on a negative one (ISA:PRELIM:invalidPerformance). Make the metric ' ...
-        'finite and nonnegative first; until then there are no labels to ' ...
-        'report.'], nInvalid);
+    warning('threshold_sweep:invalidPerformance', ['%d value(s) are infinite, or ' ...
+        'negative performance values in instances the build keeps, so the build ' ...
+        'will stop in every mode, and AbsPerf does not help: INIT stops on an ' ...
+        'infinite value (ISA:INIT:nonFiniteData), PRELIM on a negative one ' ...
+        '(ISA:PRELIM:invalidPerformance). Make the data finite and the metric ' ...
+        'nonnegative first; until then there are no labels to report.'], nInvalid);
 end
 if nIncomplete > 0
     where = '';
@@ -227,19 +233,19 @@ if nIncomplete > 0
     end
     if incompleteFrac > defaults.prelim.nanThreshold
         warning('threshold_sweep:incompleteOutcomes', ['%d of %d instances (%.1f%%) ' ...
-            'have a missing outcome, more than opts.prelim.nanThreshold (%.1f%%) ' ...
-            'allows, so INIT stops the build (ISA:INIT:incompleteData) whatever the ' ...
-            'threshold. Fill the gaps or remove those instances.%s The labels below ' ...
-            'are for the complete instances.'], nIncomplete, nRows, ...
-            100 * incompleteFrac, 100 * defaults.prelim.nanThreshold, where);
+            'have a missing outcome or feature value (%d an outcome), more than ' ...
+            'opts.prelim.nanThreshold (%.1f%%) allows, so INIT stops the build ' ...
+            '(ISA:INIT:incompleteData) whatever the threshold. Fill the gaps or ' ...
+            'remove those instances.%s The labels below are for the complete ' ...
+            'instances.'], nIncomplete, nRows, 100 * incompleteFrac, nMissingOutcome, ...
+            100 * defaults.prelim.nanThreshold, where);
     else
         warning('threshold_sweep:incompleteOutcomes', ['%d of %d instances (%.1f%%) ' ...
-            'have a missing outcome. INIT removes each one ' ...
-            '(ISA:INIT:incompleteInstances), and they count towards the ' ...
-            'opts.prelim.nanThreshold limit (%.1f%%) together with any instance ' ...
-            'missing a feature value.%s The labels below are for the instances ' ...
-            'the build keeps.'], nIncomplete, nRows, 100 * incompleteFrac, ...
-            100 * defaults.prelim.nanThreshold, where);
+            'have a missing outcome or feature value (%d an outcome). INIT removes ' ...
+            'each one (ISA:INIT:incompleteInstances); together they are within ' ...
+            'the opts.prelim.nanThreshold limit (%.1f%%).%s The labels below are ' ...
+            'for the instances the build keeps.'], nIncomplete, nRows, ...
+            100 * incompleteFrac, nMissingOutcome, 100 * defaults.prelim.nanThreshold, where);
     end
 end
 
@@ -472,8 +478,9 @@ end
 % =========================================================================
 % Helpers
 % =========================================================================
-function [Y, labels, groups] = readAlgoColumns(csvPath)
-% readAlgoColumns  Pull the algo_* columns (and any Source column) from an ISA CSV.
+function [Y, labels, groups, Xf] = readAlgoColumns(csvPath)
+% readAlgoColumns  Pull the algo_* columns (and any Source column) from an ISA
+%   CSV, and the numeric feature_* columns as Xf (n x 0 when there are none).
 [names, cols] = readCsv(csvPath);
 isalgo = strncmpi(names, 'algo_', 5);
 if ~any(isalgo)
@@ -487,6 +494,11 @@ if ~all(cellfun(@isnumeric, cols(isalgo)))
         'codes such as #REF! or #DIV/0!.']);
 end
 Y = [cols{isalgo}];
+isfeat = strncmpi(names, 'feature_', 8) & cellfun(@isnumeric, cols);
+Xf = zeros(size(Y, 1), 0);
+if any(isfeat)
+    Xf = [cols{isfeat}];
+end
 labels = regexprep(algoNames, '^algo_', '', 'ignorecase');
 % The Source column, when present, names each instance's benchmark class or
 % generator. It is the population the degeneracy guard checks against -- a

@@ -266,7 +266,9 @@ answering separate questions, so report both rather than running them together:
 - **Incremental value** — the cross-validated predictive gain from adding the
   candidate to the existing set. Overlap says whether the measurement is new;
   this says whether the newness is worth anything, and it says it out of
-  sample. Read the gain against the headroom rather than in absolute terms,
+  sample: the script repeats SIFTED's filter inside each fold, on the
+  training instances only, so the held-out outcomes never choose the
+  candidates they are scored with. Read the gain against the headroom rather than in absolute terms,
   because on a set already scoring near the ceiling a small gain is a ceiling
   effect rather than evidence the candidate is worthless.
 

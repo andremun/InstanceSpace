@@ -17,7 +17,8 @@ function varargout = evaluate(featuresCsv, performanceCsv, varargin)
 %   same corr(..., 'rows', 'pairwise') call SIFTED makes, and the clusters
 %   come from kmeans with SIFTED's settings and seed. Every default is read
 %   from ISAdefaults. Against a built space, pass that space's
-%   model.opts.perf, model.opts.sifted, model.opts.auto.preproc,
+%   model.opts.perf, model.opts.sifted (rho, pval, K, seed, MaxIter,
+%   Replicates), model.opts.auto.preproc,
 %   model.opts.bound.flag and model.opts.norm.flag values instead of
 %   trusting the defaults -- the run may have set them differently.
 %
@@ -42,6 +43,9 @@ function varargout = evaluate(featuresCsv, performanceCsv, varargin)
 %     Rho         opts.sifted.rho: minimum |correlation| to keep
 %     Pval        opts.sifted.pval: significance level for that correlation
 %     K           opts.sifted.K: how many clusters SIFTED forms
+%     Seed        opts.sifted.seed: seed for SIFTED's k-means
+%     MaxIter     opts.sifted.MaxIter: k-means iterations
+%     Replicates  opts.sifted.Replicates: k-means replicates
 %     Preproc     opts.auto.preproc: run PRELIM's feature processing at all
 %     Bound       opts.bound.flag: clip features at median +/- 5*IQR
 %     Norm        opts.norm.flag: Box-Cox and z-score features and performance
@@ -89,6 +93,9 @@ addParameter(p, 'Epsilon', d.perf.epsilon, @(x) isscalar(x) && isnumeric(x));
 addParameter(p, 'Rho', d.sifted.rho, @(x) isscalar(x) && isnumeric(x));
 addParameter(p, 'Pval', d.sifted.pval, @(x) isscalar(x) && isnumeric(x));
 addParameter(p, 'K', d.sifted.K, @(x) isscalar(x) && isnumeric(x) && x >= 1);
+addParameter(p, 'Seed', d.sifted.seed, @(x) isscalar(x) && isnumeric(x));
+addParameter(p, 'MaxIter', d.sifted.MaxIter, @(x) isscalar(x) && isnumeric(x) && x >= 1);
+addParameter(p, 'Replicates', d.sifted.Replicates, @(x) isscalar(x) && isnumeric(x) && x >= 1);
 addParameter(p, 'Preproc', d.auto.preproc, @isFlag);
 addParameter(p, 'Bound', d.bound.flag, @isFlag);
 addParameter(p, 'Norm', d.norm.flag, @isFlag);
@@ -333,13 +340,21 @@ end
 % ---- reject 2: SIFTED's correlation filter ------------------------------
 % A column that failed above, for an infinite value or for missing on too many
 % instances, is still shown below; with gaps where it has them and in place of
-% Inf, which PRELIM's Box-Cox fit cannot take.
+% Inf, which PRELIM's Box-Cox fit cannot take. A column with fewer than
+% MIN_ROWS observed values is not processed at all -- Octave's Box-Cox fit
+% rejects an empty column -- and stays NaN, so its correlations read as none.
 featRaw(isinf(featRaw)) = NaN;
 ppopts = popts;
 ppopts.auto = logical(a.Preproc);
 ppopts.bound = logical(a.Bound);
 ppopts.norm = logical(a.Norm);
-[feat, yProc] = runPrelim(featRaw, perfRaw, ppopts, 'processed');
+canProc = sum(~isnan(featRaw), 1) >= MIN_ROWS;
+feat = nan(size(featRaw));
+if any(canProc)
+    [feat(:, canProc), yProc] = runPrelim(featRaw(:, canProc), perfRaw, ppopts, 'processed');
+else
+    [~, yProc] = runPrelim(ones(n, 1), perfRaw, ppopts, 'processed');
+end
 [rMat, pMat] = corr(feat, yProc, 'rows', 'pairwise');
 rMat(isnan(rMat)) = 0;
 pMat(isnan(pMat)) = 1;
@@ -523,7 +538,8 @@ if npool <= max(a.K, 3)
     say(['  %d column%s is not more than K = %d, so SIFTED skips the clustering\n' ...
          '  and keeps all of them (core/SIFTED.m, "Fewer features than clusters").\n\n'], npool, plural, a.K);
 else
-    grp = siftedClusters(poolMat, a.K, d.sifted);
+    grp = siftedClusters(poolMat, a.K, struct('seed', a.Seed, 'MaxIter', a.MaxIter, ...
+        'Replicates', a.Replicates));
     say(['  k-means on correlation distance into opts.sifted.K clusters, with SIFTED''s\n' ...
          '  own settings and seed (core/SIFTED.m, `kmeans(Xaux''`). It then keeps exactly\n' ...
          '  one column from each (core/SIFTED.m, `out.selvars(decoder)`), so columns\n' ...
@@ -550,8 +566,12 @@ end
 incremental = table();
 if ~isempty(existing)
     xExisting = existProc;
-    xCombined = [existProc, feat(:, survivors)];
+    xPool = feat(:, aliveIdx);
     say('== rank: incremental value, %d-fold CV AUC, existing vs existing + survivors ==\n', CV_FOLDS);
+    say(['SIFTED''s filter picks the survivors again inside each fold, from the training\n' ...
+         'instances only, so the held-out outcomes never choose the inputs they are\n' ...
+         'scored on. PRELIM''s processing is fitted once on all the instances; it uses no\n' ...
+         'good/bad labels.\n']);
     say('%-16s %9s %11s %8s %9s\n', 'algorithm', 'existing', '+survivors', 'gain', 'headroom');
     rows = {};
     for k = 1:nAlgos
@@ -565,8 +585,7 @@ if ~isempty(existing)
             say('%-16s  %d in the smaller class, too few for %d-fold, skipped\n', lab(algos{k}, 16), nMinority, CV_FOLDS);
             continue;
         end
-        s1 = cvAuc(xExisting, y, CV_FOLDS);
-        s2 = cvAuc(xCombined, y, CV_FOLDS);
+        [s1, s2] = cvGain(xExisting, xPool, yProc, yBin, k, CV_FOLDS, a.Rho, a.Pval);
         rows(end + 1, :) = {algos{k}, s1, s2}; %#ok<AGROW>
         say('%-16s %9.3f %11.3f %+8.3f %9.3f\n', lab(algos{k}, 16), s1, s2, s2 - s1, 1 - s1);
     end
@@ -767,23 +786,42 @@ end
 grp = kmeans(M, K, args{:});
 end
 
-function auc = cvAuc(X, y, folds)
-% cvAuc  Mean K-fold ROC AUC of an L2 logistic regression on X.
+function [aucE, aucC] = cvGain(xE, xPool, yProc, yBin, k, folds, rho, pval)
+% cvGain  Mean K-fold ROC AUC of an L2 logistic regression for algorithm k:
+%   on the existing set, and on the existing set plus the candidates SIFTED's
+%   filter keeps. The filter runs inside each fold on the training instances
+%   only, so the held-out outcomes never take part in choosing the inputs.
 %   Folds are stratified and deterministic: each class's instances are dealt
 %   round-robin in file order, so MATLAB and Octave give the same result.
+y = yBin(:, k);
 fold = zeros(numel(y), 1);
 for cls = [0 1]
     idx = find(y == cls);
     fold(idx) = mod(0:numel(idx) - 1, folds) + 1;
 end
-aucs = zeros(1, folds);
+nE = size(xE, 2);
+aucsE = zeros(1, folds);
+aucsC = zeros(1, folds);
 for f = 1:folds
     tr = fold ~= f;
     te = ~tr;
-    w = fitLogistic(X(tr, :), y(tr));
-    aucs(f) = rocAuc([ones(sum(te), 1), X(te, :)] * w, y(te));
+    keep = [];
+    if ~isempty(xPool)
+        try
+            sel = siftedSelect([xE(tr, :), xPool(tr, :)], yProc(tr, :), yBin(tr, :), rho, pval);
+            keep = sel(sel > nE) - nE;
+        catch err
+            if ~strcmp(err.identifier, 'ISA:SIFTED:tooFewFeatures'), rethrow(err); end
+        end
+    end
+    wE = fitLogistic(xE(tr, :), y(tr));
+    aucsE(f) = rocAuc([ones(sum(te), 1), xE(te, :)] * wE, y(te));
+    xC = [xE, xPool(:, keep)];
+    wC = fitLogistic(xC(tr, :), y(tr));
+    aucsC(f) = rocAuc([ones(sum(te), 1), xC(te, :)] * wC, y(te));
 end
-auc = mean(aucs);
+aucE = mean(aucsE);
+aucC = mean(aucsC);
 end
 
 function w = fitLogistic(X, y)

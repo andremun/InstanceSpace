@@ -22,7 +22,16 @@ if compare_versions(version,'11.1.0','<')
     error('ISA:compat:runtimeVersion','The serial pipeline requires Octave >=11.1 and the tested packages.');
 end
 if isempty(which('readtable')) || isempty(which('fitcknn'))
-    error('ISA:compat:missingPackages','Load Datatypes 1.5.0 and Statistics 2.0.0 before building.');
+    error('ISA:compat:missingPackages','Load Datatypes 1.6.3 and Statistics 2.0.0 before building.');
+end
+% Datatypes before 1.6.3 drops an empty numeric field in a CSV instead of
+% reading it as NaN, so INIT would stop on a table-size error rather than
+% treat the cell as a missing value (#73).
+datatypes = pkg('list','datatypes');
+if ~isempty(datatypes) && compare_versions(datatypes{1}.version,'1.6.3','<')
+    error('ISA:compat:packageVersion', ...
+        'Datatypes %s reads an empty CSV cell incorrectly; load Datatypes 1.6.3 or later.', ...
+        datatypes{1}.version);
 end
 if opts.general.parallel, isacompat.requireFeature('parallel'); end
 if any(strcmp(stages,'pythia')), isacompat.requirePythiaSupport(opts.pythia); end

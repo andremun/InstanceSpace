@@ -28,7 +28,7 @@ required = {'fitcknn','cvpartition','nanmean','nanstd'};
 for k = 1:numel(required)
     if isempty(which(required{k}))
         error('ISA:compat:missingPackages', ...
-            'Missing %s. Load the tested Statistics 2.0.0 / Datatypes 1.5.0 environment before PYTHIA.',required{k});
+            'Missing %s. Load the tested Statistics 2.0.0 / Datatypes 1.6.3 environment before PYTHIA.',required{k});
     end
 end
 if nargin == 2

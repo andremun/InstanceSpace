@@ -34,7 +34,36 @@ if isacompat.isOctave()
     expectError(@() isacompat.requireFeature('parallel'),'ISA:compat:unsupportedFeature');
     checkStagedOutputRejection(root);
 end
+checkEmptyCells(root);
 fprintf('[PORTABLE] PASS: fractional/density subsets and archive failure safety.\n');
+end
+
+function checkEmptyCells(root)
+% An empty cell is a missing value, as a written-out NaN is (#73). Octave's
+% Datatypes before 1.6.3 dropped the cell, so the column came back one row
+% short and INIT stopped on a table-size error. Training removes the
+% instance; evaluation removes one with a missing feature value and keeps
+% one whose only gap is an outcome.
+folder=tempname; mkdir(folder); cleanup=onCleanup(@() rmdir(folder,'s'));
+lines=strsplit(fileread(fullfile(root,'test','data','metadata.csv')),{'\r\n','\n'});
+lines=lines(~cellfun(@isempty,lines));
+header=strsplit(lines{1},',');
+f=find(strncmpi(header,'feature_',8),1); a=find(strncmpi(header,'algo_',5),1);
+writeBlank(fullfile(folder,'metadata.csv'),lines,4,f);
+writeBlank(fullfile(folder,'metadata_test.csv'),lines,4,a);
+w=warning('off','ISA:INIT:incompleteInstances'); restore=onCleanup(@() warning(w));
+opts=ISAdefaults(struct()); opts.general.verbose=false;
+opts.outputs=struct('csv',false,'png',false,'fig',false);
+data=INIT([folder filesep],opts);
+assert(numel(data.instlabels)==numel(lines)-2 && all(isfinite(data.X(:))));
+obj=InstanceSpace(folder,opts); obj=obj.build('stages',{'prelim'});
+[test,extra]=INIT([folder filesep],obj.opts,obj.model);
+assert(extra.ninst==numel(lines)-1 && sum(isnan(test.Y(:)))==1);
+fprintf('[PORTABLE] PASS: empty cells read as missing values in training and evaluation.\n');
+end
+function writeBlank(filename,lines,row,column)
+fields=strsplit(lines{row},','); fields{column}=''; lines{row}=strjoin(fields,',');
+fid=fopen(filename,'w'); fprintf(fid,'%s\n',lines{:}); fclose(fid);
 end
 function expectError(f,id)
 try, f(); catch err, assert(strcmp(err.identifier,id)); return; end

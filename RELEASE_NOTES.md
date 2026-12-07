@@ -7,6 +7,7 @@
 ## Bug fixes
 
 - **`SIFTED` silently dropped incomplete features in direct calls.** k-means ignores a feature that has a missing value, so such a feature was in no cluster and could not be selected, with no error. `SIFTED` now raises `ISA:SIFTED:incompleteData` and names the affected features, matching `INIT` and `PILOT`. Builds through `InstanceSpace`, `buildIS` or `exploreIS` are unaffected, because `INIT` removes incomplete instances or stops before SIFTED runs ([#69](https://github.com/andremun/InstanceSpace/issues/69)).
+- **Empty cells in Octave.** With Datatypes 1.5.0, `readtable` dropped an empty numeric cell instead of reading it as `NaN`, so `INIT` stopped with a table-size error instead of treating the cell as a missing value. The tested Octave environment now uses Datatypes **1.6.3**, which reads it correctly, and an Octave build stops early with `ISA:compat:packageVersion` on an older Datatypes ([#73](https://github.com/andremun/InstanceSpace/issues/73)).
 
 ---
 

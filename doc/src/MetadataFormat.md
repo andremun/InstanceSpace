@@ -35,7 +35,7 @@ As a safeguard, `INIT` removes an instance that has a missing value (an empty ce
 
 In evaluation, the same rule applies to missing feature values. Missing performance values are permitted, and never count as observed failures in classifier scoring.
 
-An infinite value (`Inf`) is not a missing value. It always stops `INIT` with `ISA:INIT:nonFiniteData`.
+In GNU Octave, an empty cell needs Datatypes 1.6.3 or later; the build checks the version before it starts. An infinite value (`Inf`) is not a missing value. It always stops `INIT` with `ISA:INIT:nonFiniteData`.
 
 Avoid `NA`, spreadsheet error codes such as `#DIV/0!`, and empty rows: they make MATLAB read the whole column as text, which then fails later in the pipeline.
 

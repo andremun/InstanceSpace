@@ -51,7 +51,7 @@ The main requirement for the software to run is to have MATLAB R2025a or later, 
 
 ### GNU Octave serial support
 
-Octave 11.3 with Statistics 2.0.0 and Datatypes 1.5.0 supports the serial
+Octave 11.3 with Statistics 2.0.0 and Datatypes 1.6.3 supports the serial
 2D/3D build → save/load → explore workflow: normalization, feature selection,
 analytic/numerical/PLS projection, KNN with none/Sobol tuning, TRACE3 footprints,
 CSV and PNG. Qt is required for 3D PNG. Other classifiers, Bayesian tuning,

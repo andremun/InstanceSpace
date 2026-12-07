@@ -200,7 +200,7 @@ Cell array with one row per algorithm plus rows for the *Oracle* (always the bes
 
 ## GNU Octave
 
-The validated Octave classifier is KNN with none or Sobol tuning, weighted/unweighted fitting, CV, probabilities and held-out evaluation. Other classifiers and Bayesian tuning fail explicitly. The tested environment is Octave 11.3, Statistics 2.0.0 and Datatypes 1.5.0. Actual Sobol candidate matrices are stored in tuningCandidates; equal seeds do not imply the same MATLAB scramble. Versioned model archives preserve native KNN models through the package serialization API.
+The validated Octave classifier is KNN with none or Sobol tuning, weighted/unweighted fitting, CV, probabilities and held-out evaluation. Other classifiers and Bayesian tuning fail explicitly. The tested environment is Octave 11.3, Statistics 2.0.0 and Datatypes 1.6.3. Actual Sobol candidate matrices are stored in tuningCandidates; equal seeds do not imply the same MATLAB scramble. Versioned model archives preserve native KNN models through the package serialization API.
 
 ## Version History
 

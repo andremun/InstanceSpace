@@ -30,7 +30,9 @@ in toolkit startup/build.
 ## Reproduce the tested environment
 
 The full pipeline was exercised with **Octave 11.3.0**, **Statistics 2.0.0** and
-**Datatypes 1.5.0**. The minimum package runtime is Octave 11.1; this does not
+**Datatypes 1.6.3**. Datatypes 1.6.3 is the minimum: earlier versions drop an
+empty CSV cell instead of reading it as a missing value, so the build checks the
+version before it starts. The minimum package runtime is Octave 11.1; this does not
 claim that every 11.x version has been tested. The tested Flatpak application
 commit is `a37e6c8b9898ad580b4666407cb324fe8cd6e18dd1860fa811028b34575c577f`
 with the KDE 6.10 runtime. The isolated test helper pins package URLs, versions

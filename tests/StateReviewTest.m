@@ -60,6 +60,37 @@ classdef StateReviewTest < matlab.unittest.TestCase
                 @(varargin) error('ISA:test:stop','Stop after preprocessing.')),'ISA:test:stop');
             tc.verifyTrue(isempty(gcp('nocreate')));
         end
+        function testUnmatchedColumnNamesStopTheBuild(tc)
+            % Column name, wrong case, missing prefix and wrong kind (#76).
+            cases = {'feats',{'feature_a','feature_b','feature_typo'}
+                     'feats',{'feature_a','feature_b','c'}
+                     'feats',{'feature_a','feature_b','Feature_c'}
+                     'feats',{'algo_a'}
+                     'algos',{'algo_a',"algo_typo"}
+                     'algos',{'b'}};
+            for i = 1:size(cases,1)
+                opts = tc.Opts; opts.selvars.(cases{i,1}) = cases{i,2};
+                err = [];
+                try
+                    InstanceSpace(tc.Folder,opts).build('stages',{'init'});
+                catch err
+                end
+                tc.assertNotEmpty(err);
+                tc.verifyEqual(err.identifier,'ISA:INIT:unmatchedColumns');
+                tc.verifySubstring(err.message,[': ' char(cases{i,2}{end}) '. ']);
+                tc.verifySubstring(err.message,['opts.selvars.' cases{i,1}]);
+            end
+        end
+        function testMatchedColumnNamesKeepFileOrder(tc)
+            opts = tc.Opts;
+            opts.selvars.feats = {'feature_d',"feature_a",'feature_b'}; opts.selvars.algos = {"algo_b"};
+            obj = InstanceSpace(tc.Folder,opts).build('stages',{'init'});
+            T = readtable(fullfile(tc.Folder,'metadata.csv'));
+            tc.verifyEqual(obj.model.data.featlabels,{'a','b','d'});
+            tc.verifyEqual(obj.model.data.X,T{:,{'feature_a','feature_b','feature_d'}});
+            tc.verifyEqual(obj.model.data.algolabels,{'b'});
+            tc.verifyEqual(obj.model.data.Y,T.algo_b);
+        end
         function testStringPathAndSubsetValidation(tc)
             obj = InstanceSpace(string(tc.Folder),tc.Opts).build('stages',{'prelim'});
             tc.verifyEqual(obj.rootdir,[tc.Folder filesep]);

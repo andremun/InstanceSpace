@@ -77,8 +77,8 @@ Which features, algorithms and instances to use. Used by `INIT`, `InstanceSpace`
 
 | Field | Default | Description |
 |---|---|---|
-| `feats` | all | Cell array of feature column names to use, with their `feature_` prefix. |
-| `algos` | all | Cell array of algorithm column names to use, with their `algo_` prefix. |
+| `feats` | all | Cell array of feature column names to use, with their `feature_` prefix. A name that is not in `metadata.csv` raises `ISA:INIT:unmatchedColumns`. |
+| `algos` | all | Cell array of algorithm column names to use, with their `algo_` prefix. A name that is not in `metadata.csv` raises `ISA:INIT:unmatchedColumns`. |
 | `smallscaleflag` | `false` | Build from a random fraction of the instances. Useful to try settings on a large dataset. |
 | `smallscale` | `0.30` | Fraction of instances kept when `smallscaleflag` is `true`. |
 | `fileidxflag` | `false` | Build from the instances listed in the file `fileidx`. |

@@ -47,7 +47,7 @@ Folder that contains `metadata.csv` (training) or `metadata_test.csv` (evaluatio
 
 *structure*
 
-The complete options structure. INIT reads `opts.selvars.feats` and `opts.selvars.algos`, cell arrays of column names including their `feature_`/`algo_` prefix, and `opts.prelim.nanThreshold`, the largest fraction of instances it may remove for missing values (default `0.05`).
+The complete options structure. INIT reads `opts.selvars.feats` and `opts.selvars.algos`, cell arrays of column names including their `feature_`/`algo_` prefix. The prefix is required because it is what identifies a column as a feature or an algorithm. In training mode, a name that matches no column raises `ISA:INIT:unmatchedColumns`. INIT also reads `opts.prelim.nanThreshold`, the largest fraction of instances it may remove for missing values (default `0.05`).
 
 ### `trainedModel` — Trained model
 
@@ -101,6 +101,10 @@ In training mode: `rows`, the row numbers in `metadata.csv` of the instances kep
 ### Unreleased — Missing values remove instances, not features
 
 INIT no longer removes features with missing values, and no longer returns `data.discardedFeatures`. It removes instances with missing values, up to `opts.prelim.nanThreshold` (now `0.05`, previously a per-feature fraction of `0.20`), and raises `ISA:INIT:incompleteData` above that. Infinite values raise `ISA:INIT:nonFiniteData`. In training mode, `extra` returns the kept rows of `metadata.csv`. Evaluation with a model built by v0.9.2 or earlier still removes the features that model recorded.
+
+### Unreleased — Unmatched column names raise an error
+
+In training mode, a name in `opts.selvars.feats` or `opts.selvars.algos` that is not a column of `metadata.csv` raises `ISA:INIT:unmatchedColumns`. Previously it was ignored without a warning.
 
 ### v0.9.2 — Independent pipeline stage
 

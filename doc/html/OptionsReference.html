@@ -218,11 +218,11 @@ obj = InstanceSpace(rootdir, opts);</code></pre></div>
 <tbody>
 <tr id="opts-selvars-feats"><td><code>feats</code></td>
 <td>all</td>
-<td>Cell array of feature column names to use, with their <code>feature_</code> prefix.</td>
+<td>Cell array of feature column names to use, with their <code>feature_</code> prefix. A name that is not in <code>metadata.csv</code> raises <code>ISA:INIT:unmatchedColumns</code>.</td>
 </tr>
 <tr id="opts-selvars-algos"><td><code>algos</code></td>
 <td>all</td>
-<td>Cell array of algorithm column names to use, with their <code>algo_</code> prefix.</td>
+<td>Cell array of algorithm column names to use, with their <code>algo_</code> prefix. A name that is not in <code>metadata.csv</code> raises <code>ISA:INIT:unmatchedColumns</code>.</td>
 </tr>
 <tr id="opts-selvars-smallscaleflag"><td><code>smallscaleflag</code></td>
 <td><code>false</code></td>

@@ -151,7 +151,7 @@ Every setting is a field of the `opts` structure, given to `InstanceSpace` direc
 | `opts.perf.betaThreshold` | `0.55` | An instance is easy when more than this fraction of the algorithms are good on it. |
 | `opts.general.seed` | `42` | Random seed for every stochastic stage. |
 | `opts.general.parallel` | `false` | Use a parallel pool. |
-| `opts.selvars.feats`, `opts.selvars.algos` | all | Cell arrays of the `feature_`/`algo_` columns to use. |
+| `opts.selvars.feats`, `opts.selvars.algos` | all | Cell arrays of the `feature_`/`algo_` columns to use. Include the prefix, because it identifies the column as a feature or an algorithm. A name that is not in `metadata.csv` stops the build. |
 | `opts.sifted.flag` | `true` | Automatic feature selection (SIFTED). |
 | `opts.sifted.K` | `10` | Number of features SIFTED selects. |
 | `opts.pilot.dims` | `2` | Dimension of the instance space, 2 or 3. |

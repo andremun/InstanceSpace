@@ -3,7 +3,8 @@ function [data, extra] = INIT(rootdir, opts, trainedModel)
 %
 %   Training mode  (2 args): [data, extra] = INIT(rootdir, opts)
 %     Reads rootdir/metadata.csv, applies opts.selvars.feats/.algos
-%     column filtering, and removes instances with missing values. It
+%     column filtering, raising an error for a name that is not in the
+%     file, and removes instances with missing values. It
 %     never drops a feature or an algorithm. If more than
 %     opts.prelim.nanThreshold of the instances have a missing value, or
 %     any value is infinite, it raises an error instead.
@@ -217,26 +218,18 @@ else
     % ---------------------------------------------------------------
     data.featlabels = varlabels(isfeat);
     if isfield(opts, 'selvars') && isfield(opts.selvars, 'feats')
-        msg = 'Using the following features: ';
-        isselfeat = false(1, length(data.featlabels));
-        for i = 1:length(opts.selvars.feats)
-            isselfeat = isselfeat | strcmp(data.featlabels, opts.selvars.feats{i});
-            msg = [msg opts.selvars.feats{i} ' ']; %#ok<AGROW>
-        end
-        fprintf('[BUILD] %s\n', msg);
+        isselfeat = selectColumns(data.featlabels, opts.selvars.feats, ...
+            'opts.selvars.feats', 'feature_');
+        fprintf('[BUILD] Using the following features: %s\n', strjoin(data.featlabels(isselfeat), ' '));
         data.X = data.X(:,isselfeat);
         data.featlabels = data.featlabels(isselfeat);
     end
 
     data.algolabels = varlabels(isalgo);
     if isfield(opts, 'selvars') && isfield(opts.selvars, 'algos')
-        msg = 'Using the following algorithms: ';
-        isselalgo = false(1, length(data.algolabels));
-        for i = 1:length(opts.selvars.algos)
-            isselalgo = isselalgo | strcmp(data.algolabels, opts.selvars.algos{i});
-            msg = [msg opts.selvars.algos{i} ' ']; %#ok<AGROW>
-        end
-        fprintf('[BUILD] %s\n', msg);
+        isselalgo = selectColumns(data.algolabels, opts.selvars.algos, ...
+            'opts.selvars.algos', 'algo_');
+        fprintf('[BUILD] Using the following algorithms: %s\n', strjoin(data.algolabels(isselalgo), ' '));
         data.Y = data.Y(:,isselalgo);
         data.algolabels = data.algolabels(isselalgo);
     end
@@ -259,6 +252,21 @@ else
     data.algolabels = strrep(data.algolabels, 'algo_', '');
 end
 
+end
+
+% =========================================================================
+function selected = selectColumns(labels, names, option, prefix)
+% Mark the columns listed in opts.selvars. A name that matches no column is
+% an error: ignoring it would fit fewer columns than the user asked for.
+names = cellfun(@char, names, 'UniformOutput', false);
+unmatched = names(~ismember(names, labels));
+if ~isempty(unmatched)
+    error('ISA:INIT:unmatchedColumns', ...
+        ['%s lists names that are not %s columns of metadata.csv: %s. ' ...
+         'Use the full column names, including the ''%s'' prefix.'], ...
+        option, prefix, strjoin(unmatched(:)', ', '), prefix);
+end
+selected = ismember(labels, names);
 end
 
 % =========================================================================

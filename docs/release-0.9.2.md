@@ -1,8 +1,11 @@
-# v0.9.2 release preparation
+# v0.9.2 release record
 
 Prepared 17 October 2026 from `master` at `ed4bbc26b3381fd97e45d2b32ff93513f7d675c4`.
-This document records release preparation; it does not mean the tag, GitHub
-release, File Exchange update or Zenodo archive has been published.
+The `v0.9.2` tag and GitHub release were published on 18 October 2026. This
+document keeps the preparation notes and checks as they were written before
+publication. It does not record whether the File Exchange and Zenodo steps in
+the checklist were completed. Changes made since then, such as the later
+Datatypes minimum, are in `RELEASE_NOTES.md`.
 
 ## Scope and compatibility
 
